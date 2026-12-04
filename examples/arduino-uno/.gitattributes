@@ -1,0 +1,2 @@
+# Preserve the exact Intel HEX bytes exported by avr-objcopy for SHA-256 checks.
+*.hex -text
