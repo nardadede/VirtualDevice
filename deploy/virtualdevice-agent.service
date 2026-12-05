@@ -1,0 +1,27 @@
+[Unit]
+Description=VirtualDevice serial device Agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=virtualdevice
+SupplementaryGroups=dialout
+WorkingDirectory=/opt/virtualdevice
+EnvironmentFile=/etc/virtualdevice/agent.env
+# Explicitly set your stable /dev/serial/by-id path and flash profile if desired.
+# Discovery alone does not enable firmware programming.
+ExecStart=/opt/virtualdevice/.venv/bin/python -m virtualdevice.agent --server ${VD_SERVER} --id ${VD_AGENT_ID} --name "Workstation 01" --token-env VD_AGENT_TOKEN --state-dir /var/lib/virtualdevice-agent
+Restart=on-failure
+RestartSec=5
+# Allow bounded backup + write/readback + possible full restore before forced stop.
+# Individual programmer calls time out at 180s; interrupted jobs remain quarantined.
+TimeoutStopSec=3300
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/virtualdevice-agent /run/lock/virtualdevice
+
+[Install]
+WantedBy=multi-user.target
