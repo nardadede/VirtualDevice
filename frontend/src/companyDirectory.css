@@ -1,0 +1,26 @@
+.company-entry-help {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.company-entry-field {
+  display: grid;
+  gap: 6px;
+}
+
+.company-entry-hint {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.company-entry .company-entry-back {
+  margin-top: 8px;
+  padding-inline: 0;
+}
+
+.company-entry-create {
+  margin-top: 13px;
+}
