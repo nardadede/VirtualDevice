@@ -1,0 +1,30 @@
+{
+  "captured_at": "2026-10-19T09:43:12.547285+00:00",
+  "compiled_artifacts_from": "artifacts/firmware-build.json",
+  "results": [
+    {
+      "sketch": "analog_sensor",
+      "application_bytes": 281376,
+      "partition": {
+        "offset": 65536,
+        "size": 1310720,
+        "table_sha256": "f3134b747fef242287f33aa0be8a5008958132e0c7611f5bc5bb917c02c9e397",
+        "ota_offset": 57344
+      },
+      "application_and_padded_backup_parse": true
+    },
+    {
+      "sketch": "sensor_lab",
+      "application_bytes": 277536,
+      "partition": {
+        "offset": 65536,
+        "size": 1310720,
+        "table_sha256": "f3134b747fef242287f33aa0be8a5008958132e0c7611f5bc5bb917c02c9e397",
+        "ota_offset": 57344
+      },
+      "application_and_padded_backup_parse": true
+    }
+  ],
+  "physical_port_opened": false,
+  "physical_flash_or_rollback_verified": false
+}

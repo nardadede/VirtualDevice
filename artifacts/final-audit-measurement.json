@@ -1,0 +1,28 @@
+{
+  "captured_at": "2026-10-19T09:56:18.477839+00:00",
+  "device_id": "lab-alpha:sim-esp32",
+  "simulated": true,
+  "connections": 1,
+  "elapsed_seconds": 10.007,
+  "unique_records": 13,
+  "duplicates": 0,
+  "recovered_records": 0,
+  "browser_recovered_records": 0,
+  "agent_replayed_records": 0,
+  "missing_sequences": 0,
+  "stream_resets": 0,
+  "gap_notifications": 0,
+  "clock_skew_samples": 0,
+  "records_per_second": 1.299,
+  "payload_bytes_per_second": 52.962,
+  "arrival_age_ms": {
+    "p50": 1.363,
+    "p95": 2.173,
+    "samples": 13
+  },
+  "reconnect_ms": [],
+  "device_unavailable_intervals": [],
+  "device_currently_unavailable": false,
+  "interpretation": "Observed payload rate, not maximum capacity. Arrival age includes buffering and replay; cross-computer values require synchronized clocks. Recovery provenance distinguishes browser replay after reconnection from Agent buffer replay. reconnect_ms measures browser WebSocket handshake recovery; device intervals measure observed availability, including failure detection and USB state, not raw network reconnection alone. Last 10000 age samples and 1000 intervals retained.",
+  "logout_completed": true
+}

@@ -1,0 +1,104 @@
+{
+  "captured_at": "2026-10-19T10:13:34.255410+00:00",
+  "baseline_commit": "d1cd0d9",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "recommended_target": "ESP32-DevKitC-32E / ESP32-WROOM-32E / 4 MB",
+  "recommendation_basis": "Official hardware specifications matched to the implemented classic ESP32 profile; not physical acceptance.",
+  "serial_port_count": 0,
+  "physical_port_opened": false,
+  "physical_flash_reset_rollback_verified": false,
+  "python_wheel_source_files_byte_matched": 21,
+  "sources": [
+    "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html",
+    "https://docs.espressif.com/projects/esptool/en/latest/esp32/advanced-topics/boot-mode-selection.html",
+    "https://docs.espressif.com/projects/esptool/en/latest/esp32/esptool/basic-commands.html",
+    "https://docs.espressif.com/projects/esptool/en/latest/esp32/troubleshooting.html",
+    "https://docs.espressif.com/projects/arduino-esp32/en/latest/tutorials/partition_table.html",
+    "https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/partition-tables.html"
+  ],
+  "historical_default_partition_image_checks": [
+    {
+      "application": ".local/firmware/analog_sensor/analog_sensor.ino.bin",
+      "sha256": "e2396790da1b74cfd161bdaa3ad4f429c299482122b9069fa878565e6bfb78c0",
+      "header": {
+        "min_rev": 0,
+        "min_rev_full": 0,
+        "max_rev_full": 65535
+      },
+      "simulated_chip_revision": 301,
+      "production_prepare_update": "passed",
+      "partition_offset": 65536
+    },
+    {
+      "application": ".local/firmware/sensor_lab/sensor_lab.ino.bin",
+      "sha256": "c1ba9a8f64067040cdc3dfb9af1bce2dbd17f81390046d1cb9c457c2fb42cc87",
+      "header": {
+        "min_rev": 0,
+        "min_rev_full": 0,
+        "max_rev_full": 65535
+      },
+      "simulated_chip_revision": 301,
+      "production_prepare_update": "passed",
+      "partition_offset": 65536
+    }
+  ],
+  "factory_profile_compile_checks": [
+    {
+      "application": ".local/firmware-factory/analog_sensor/analog_sensor.ino.bin",
+      "application_bytes": 281376,
+      "application_sha256": "e2396790da1b74cfd161bdaa3ad4f429c299482122b9069fa878565e6bfb78c0",
+      "sketch_sha256": "798409ba1dc08d3cd13269e5ce2d90157f0459d385744e6fa500d58b4d32b447",
+      "partition_csv": "examples/esp32/analog_sensor/partitions.csv",
+      "partition_csv_sha256": "85e713bd2ebddd295f06eff41cf5a32b611d399a2cb24dbffef936b7964bf9b0",
+      "partition_table_sha256": "93788cb822d5644311815c4b36282e7b12623710d2261f42b4eb0b0ce48ae3c9",
+      "partition_offset": 65536,
+      "partition_size": 2097152,
+      "ota_offset": null,
+      "merged_image_contains_non_erased_boot_app0": true,
+      "production_prepare_update_from_actual_merged_image": "passed",
+      "full_partition_backup_validator": "passed",
+      "simulated_chip_revision": 301,
+      "header": {
+        "min_rev": 0,
+        "min_rev_full": 0,
+        "max_rev_full": 65535
+      }
+    },
+    {
+      "application": ".local/firmware-factory/sensor_lab/sensor_lab.ino.bin",
+      "application_bytes": 277536,
+      "application_sha256": "c1ba9a8f64067040cdc3dfb9af1bce2dbd17f81390046d1cb9c457c2fb42cc87",
+      "sketch_sha256": "85ec798751a37c19eb88a5b6ef63e37451abb4e48bc2c40cb0dd153a0a51dae3",
+      "partition_csv": "examples/esp32/sensor_lab/partitions.csv",
+      "partition_csv_sha256": "85e713bd2ebddd295f06eff41cf5a32b611d399a2cb24dbffef936b7964bf9b0",
+      "partition_table_sha256": "93788cb822d5644311815c4b36282e7b12623710d2261f42b4eb0b0ce48ae3c9",
+      "partition_offset": 65536,
+      "partition_size": 2097152,
+      "ota_offset": null,
+      "merged_image_contains_non_erased_boot_app0": true,
+      "production_prepare_update_from_actual_merged_image": "passed",
+      "full_partition_backup_validator": "passed",
+      "simulated_chip_revision": 301,
+      "header": {
+        "min_rev": 0,
+        "min_rev_full": 0,
+        "max_rev_full": 65535
+      }
+    }
+  ],
+  "arduino_cli": "1.5.1",
+  "arduino_esp32_core": "3.3.12",
+  "fqbn": "esp32:esp32:esp32",
+  "verification": {
+    "python_passed": 295,
+    "python_failed": 0,
+    "python_skipped": 0,
+    "python_seconds": 133.41,
+    "agent_passed": 131,
+    "ruff": "passed",
+    "python_package_build": "passed",
+    "official_factory_compiles": 2,
+    "upstream_revision_boundary_combinations_matched": 13824,
+    "frontend_browser_rerun_this_followup": false
+  }
+}
