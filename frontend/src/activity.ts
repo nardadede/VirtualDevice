@@ -17,6 +17,7 @@ const actions: Record<string, Action> = {
   agent_reconnected: { category: 'connection', title: 'Bilgisayar yeniden bağlandı', icon: 'devices' },
   agent_disconnected: { category: 'connection', title: 'Bilgisayarın bağlantısı kesildi', icon: 'devices', tone: 'warning' },
   agent_pairing_revoked: { category: 'connection', title: 'Bilgisayar eşleştirmesi kaldırıldı', icon: 'devices' },
+  agent_deleted: { category: 'connection', title: 'Bilgisayar silindi', icon: 'devices' },
   agent_pairing_emergency_revoked: { category: 'connection', title: 'Bilgisayar erişimi acilen iptal edildi', icon: 'warning', tone: 'warning' },
   card_detected: { category: 'connection', title: 'Kart algılandı', icon: 'agents' },
   card_not_detected: { category: 'connection', title: 'Kart algılanmadı', icon: 'agents', tone: 'warning' },

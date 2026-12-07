@@ -9,6 +9,27 @@ vi.mock('./api', { spy: true });
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+
+it('prefills the company owner email only on its own workspace login', async () => {
+  window.sessionStorage.setItem('virtualdevice:login-email:/s/robotik', 'owner@example.test');
+  window.history.replaceState(null, '', '/s/other/');
+  const other = render(<Login demoMode={false} notice="" onLogin={vi.fn()}/>);
+  expect(screen.getByLabelText<HTMLInputElement>('E-posta').value).toBe('');
+  other.unmount();
+
+  window.history.replaceState(null, '', '/s/robotik/');
+  vi.mocked(api).mockResolvedValue({ user: { id: 'owner', email: 'owner@example.test' } });
+  render(<Login demoMode={false} notice="" onLogin={vi.fn()}/>);
+  expect(screen.getByLabelText<HTMLInputElement>('E-posta').value).toBe('owner@example.test');
+  fireEvent.change(screen.getByLabelText('Parola'), { target: { value: 'team-password' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Giriş yap' }));
+  expect(api).toHaveBeenCalledWith('/auth/login', {
+    method: 'POST', body: JSON.stringify({ email: 'owner@example.test', password: 'team-password' }),
+  });
+  await waitFor(() => expect(sessionStorage.getItem('virtualdevice:login-email:/s/robotik')).toBeNull());
 });
 
 it('only offers local setup when the server allows it', async () => {

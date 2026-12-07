@@ -21,7 +21,6 @@ describe('card access management', () => {
       .mockResolvedValueOnce({ user: { ...account, restricted: true, grants: [grant] } });
     render(<CardAccess lab={{ request, devices: [card], agents: [] }}/>);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kart erişimi' }));
     fireEvent.change(await screen.findByRole('combobox', { name: 'Hesap' }), { target: { value: account.id } });
     fireEvent.click(screen.getByRole('radio', { name: 'Yalnızca seçilen kartlar' }));
     expect(screen.getByText('Çevrimdışı', { exact: false })).toBeDefined();
@@ -41,7 +40,6 @@ describe('card access management', () => {
       .mockResolvedValueOnce({ user: { ...viewer, restricted: true } });
     render(<CardAccess lab={{ request, devices: [card], agents: [] }}/>);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kart erişimi' }));
     fireEvent.change(await screen.findByRole('combobox', { name: 'Hesap' }), { target: { value: account.id } });
     fireEvent.click(screen.getByRole('radio', { name: 'Yalnızca seçilen kartlar' }));
     expect(screen.queryByRole('option', { name: 'İzleme ve kontrol' })).toBeNull();

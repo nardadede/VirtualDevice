@@ -6,7 +6,4 @@
 .connection-settings-fields { display: flex; flex-wrap: wrap; gap: 10px 16px; }
 .connection-settings-fields label { display: grid; justify-items: start; gap: 5px; min-width: 0; font-weight: 650; }
 .connection-settings-fields input { width: 100px; max-width: 100%; padding: 7px 9px; border: 1px solid var(--line); color: var(--ink); background: #fff; }
-.connection-tunnel-status { margin: 8px 0; font-weight: 650; }
-.connection-panel-share { display: flex; align-items: center; gap: 7px; margin-bottom: 12px; }
-.connection-tunnel-pairing { margin-bottom: 16px; }
 .connection-refresh { display: block; margin-top: 5px; }

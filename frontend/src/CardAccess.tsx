@@ -99,7 +99,7 @@ function PolicyFields({ account, lab, busy, setBusy, onSaved }: {
   </form>;
 }
 
-function AccessSettings({ lab }: { lab: AccessLab }) {
+function AccessSettings({ lab, accountRevision }: { lab: AccessLab; accountRevision: number }) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [notice, setNotice] = useState('');
@@ -110,12 +110,15 @@ function AccessSettings({ lab }: { lab: AccessLab }) {
   useEffect(() => {
     const pending = new AbortController();
     void request<{ users: Account[] }>('/card-access', { signal: pending.signal }).then(({ users }) => {
-      if (!pending.signal.aborted) setAccounts(users);
+      if (!pending.signal.aborted) {
+        setAccounts(users);
+        setError('');
+      }
     }).catch(cause => {
       if (!pending.signal.aborted) setError(cause instanceof Error ? cause.message : 'Kullanıcı hesapları alınamadı.');
     });
     return () => pending.abort();
-  }, [request, attempt]);
+  }, [request, attempt, accountRevision]);
 
   if (error) return <div className="access-policy"><p className="access-error" role="alert">{error}</p>
     <button type="button" className="button secondary" onClick={() => { setError(''); setAttempt(value => value + 1) }}>Tekrar dene</button></div>;
@@ -127,7 +130,7 @@ function AccessSettings({ lab }: { lab: AccessLab }) {
       <option value="">Hesap seç</option>
       {accounts.map(item => <option key={item.id} value={item.id}>{item.name} · {item.email} · {item.role === 'operator' ? 'Operatör' : 'İzleyici'}</option>)}
     </select></label>
-    {account && <PolicyFields key={account.id} account={account} lab={lab} busy={busy} setBusy={setBusy} onSaved={updated => {
+    {account && <PolicyFields key={`${account.id}:${account.role}`} account={account} lab={lab} busy={busy} setBusy={setBusy} onSaved={updated => {
       setAccounts(previous => previous?.map(item => item.id === updated.id ? updated : item) ?? null);
       setNotice('Kart erişimi güncellendi.');
     }}/>}
@@ -135,13 +138,10 @@ function AccessSettings({ lab }: { lab: AccessLab }) {
   </div>;
 }
 
-export default function CardAccess({ lab }: { lab: AccessLab }) {
-  const [open, setOpen] = useState(false);
-  const contentId = useId();
-  return <section className="card-access guide-panel" aria-label="Kart erişimi yönetimi">
-    <button type="button" className="button secondary" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(value => !value)}>
-      <Icon name="lock" size={16}/>Kart erişimi
-    </button>
-    <div id={contentId} hidden={!open}>{open && <AccessSettings lab={lab}/>}</div>
+export default function CardAccess({ lab, accountRevision = 0 }: { lab: AccessLab; accountRevision?: number }) {
+  const titleId = useId();
+  return <section className="admin-panel" aria-labelledby={titleId}>
+    <h2 id={titleId}><Icon name="lock" size={18}/>Kart erişimi</h2>
+    <AccessSettings lab={lab} accountRevision={accountRevision}/>
   </section>;
 }

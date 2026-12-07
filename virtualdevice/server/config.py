@@ -16,6 +16,8 @@ class Settings:
     )
     admin_email: str = "admin@virtualdevice.local"
     admin_password: str = ""
+    platform_admin_email: str = ""
+    platform_admin_hash: str = field(default="", repr=False)
     frontend_dir: str = "frontend/dist"
     lease_seconds: float = 30
     ack_timeout: float = 5
@@ -56,6 +58,8 @@ class Settings:
             ],
             admin_email=os.getenv("VD_ADMIN_EMAIL", "admin@virtualdevice.local"),
             admin_password=os.getenv("VD_ADMIN_PASSWORD", ""),
+            platform_admin_email=os.getenv("VD_PLATFORM_ADMIN_EMAIL", "").strip().lower(),
+            platform_admin_hash=os.getenv("VD_PLATFORM_ADMIN_HASH", ""),
             frontend_dir=os.getenv("VD_FRONTEND_DIR", "frontend/dist"),
             agent_installer=os.getenv("VD_AGENT_INSTALLER", "dist/windows/VirtualDevice-Agent-Setup.exe"),
             cloudflared_executable=os.getenv("VD_CLOUDFLARED"),

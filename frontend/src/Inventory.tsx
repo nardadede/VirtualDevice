@@ -10,6 +10,17 @@ function boardLabel(device: Device, computer: string) {
   return device.name;
 }
 
+export function OfflineCardSummary({ device, onShowAll }: { device: Device; onShowAll?: () => void }) {
+  const seen = device.last_seen && Number.isFinite(Date.parse(device.last_seen)) ? new Date(device.last_seen) : null;
+  return <section className="workspace-card offline-card-summary" aria-label="Son görülen kart">
+    <div className="board-heading-line"><h2>{device.name}</h2><span className="status-badge status-offline"><span className="dot"/>Çevrimdışı</span></div>
+    <p>{device.board} · Son görülen port <code>{device.port}</code></p>
+    {seen && <p>Son görülme <time dateTime={seen.toISOString()}>{seen.toLocaleString('tr-TR')}</time></p>}
+    <p>Canlı veri ve kontrol, Agent yeniden bağlandığında açılır.</p>
+    {onShowAll && <button type="button" className="button secondary" onClick={onShowAll}>Tüm çevrimdışı kartları göster</button>}
+  </section>;
+}
+
 export default function Inventory({ lab, filter, setFilter }: { lab: Lab; filter: string; setFilter: (filter: string) => void }) {
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState(false);

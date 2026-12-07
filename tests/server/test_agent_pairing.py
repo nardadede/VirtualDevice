@@ -55,8 +55,6 @@ def register(client):
 def test_pairing_one_winner_persists_hashed_credentials_and_authenticates_websocket(tmp_path):
     with local_client(local_app(tmp_path)) as client:
         assert client.post(ISSUE, json={}).status_code == 401
-        sign_in(client, "viewer")
-        assert client.post(ISSUE, json={}).status_code == 403
         sign_in(client)
         code = register(client)
         client.cookies.clear()
@@ -85,6 +83,59 @@ def test_pairing_one_winner_persists_hashed_credentials_and_authenticates_websoc
             assert socket.receive_json()["type"] == "welcome"
             agent, = client.get("/api/agents").json()["agents"]
             assert (agent["id"], agent["name"], agent["online"]) == (identity["agent_id"], "Makey PC", True)
+
+
+def test_viewer_can_pair_own_computer_with_read_only_card_access(tmp_path):
+    app = local_app(tmp_path)
+    with local_client(app) as client:
+        viewer = sign_in(client, "viewer")
+        app.state.store.set_card_access(viewer["id"], {})
+        code = register(client)
+        paired = client.post(REDEEM, json={"code": code, "name": "İzleyici PC"})
+        assert paired.status_code == 201
+        identity = paired.json()
+        agent_id = identity["agent_id"]
+        card = {**descriptor(), "id": f"{agent_id}:board"}
+        endpoint = f"ws://127.0.0.1:8000/ws/agent/{agent_id}"
+        with client.websocket_connect(endpoint, headers={"Authorization": "Bearer " + identity["token"]}) as socket:
+            socket.send_json(dict(type="hello", protocol=1, name="PC", devices=[card], jobs=[], simulated=False))
+            assert socket.receive_json()["type"] == "welcome"
+            assert app.state.store.card_access(viewer["id"]) == {card["id"]: "viewer"}
+            assert [device["id"] for device in client.get("/api/devices").json()["devices"]] == [card["id"]]
+            assert client.post(f"/api/devices/{card['id']}/control", json={}).status_code == 403
+            app.state.store.set_card_access(viewer["id"], {})
+        with client.websocket_connect(endpoint, headers={"Authorization": "Bearer " + identity["token"]}) as socket:
+            socket.send_json(dict(type="hello", protocol=1, name="PC", devices=[card], jobs=[], simulated=False))
+            assert socket.receive_json()["type"] == "welcome"
+            assert app.state.store.card_access(viewer["id"]) == {}
+
+
+def test_manager_can_delete_only_an_offline_paired_computer(tmp_path):
+    with local_client(local_app(tmp_path)) as client:
+        sign_in(client)
+        identity = client.post(REDEEM, json={"code": register(client), "name": "Old PC"}).json()
+        agent_id = identity["agent_id"]
+        card = {**descriptor(), "id": f"{agent_id}:board"}
+        endpoint = f"ws://127.0.0.1:8000/ws/agent/{agent_id}"
+        headers = {"Authorization": "Bearer " + identity["token"]}
+        with client.websocket_connect(endpoint, headers=headers) as socket:
+            socket.send_json(dict(type="hello", protocol=1, name="PC", devices=[card], jobs=[], simulated=False))
+            assert socket.receive_json()["type"] == "welcome"
+            assert client.delete(f"/api/agents/{agent_id}").status_code == 409
+        sign_in(client, "viewer")
+        assert client.delete(f"/api/agents/{agent_id}").status_code == 403
+        sign_in(client)
+        assert client.delete(f"/api/agents/{agent_id}").status_code == 204
+        assert client.get("/api/agents").json()["agents"] == []
+        assert client.get("/api/devices").json()["devices"] == []
+        with pytest.raises(WebSocketDisconnect) as closed:
+            with client.websocket_connect(endpoint, headers=headers):
+                pass
+        assert closed.value.code == 4401
+    with local_client(local_app(tmp_path)) as client:
+        sign_in(client)
+        assert client.get("/api/agents").json()["agents"] == []
+        assert client.get("/api/devices").json()["devices"] == []
 
 
 def test_manager_can_revoke_pairing_and_disconnect_agent(tmp_path):

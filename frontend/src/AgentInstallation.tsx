@@ -5,8 +5,28 @@ import type { Lab } from './Workspace';
 
 type Installation = { installer_available: boolean; pairing_enabled: boolean };
 type Pairing = { code: string; expires_at: string };
-type PairingControls = ReturnType<typeof useAgentPairingCode>;
-type Props = { operator: boolean; request: Lab['request']; tunnelUrl?: string; pairingControls?: PairingControls };
+type PairingTarget = 'local' | 'manual' | 'share';
+type PairingControls = ReturnType<typeof useAgentPairing>;
+type Props = { operator: boolean; request: Lab['request']; panelUrl?: string };
+
+const pairingCodePattern = /^[A-Za-z0-9_-]{22}$/;
+const currentPanel = () => window.location.origin + workspacePrefix();
+const installerPath = () => `${workspacePrefix()}/api/agent-installer`;
+
+export function agentHandoffCode(hash: string) {
+  return /^#agent-bagla=([A-Za-z0-9_-]{22})$/.exec(hash)?.[1] ?? '';
+}
+
+function agentHref(site: string, code: string) {
+  return `virtualdevice-agent://pair?${new URLSearchParams({ site, code })}`;
+}
+
+function shareHref(panel: string, code: string) {
+  const url = new URL(panel);
+  url.pathname = url.pathname.replace(/\/?$/, '/');
+  url.hash = `agent-bagla=${code}`;
+  return url.href;
+}
 
 export function CopyValue({ label, value, buttonLabel }: { label: string; value: string; buttonLabel: string }) {
   const [feedback, setFeedback] = useState('');
@@ -27,16 +47,16 @@ export function CopyValue({ label, value, buttonLabel }: { label: string; value:
 
 function pairingError(error: unknown) {
   if (error instanceof ApiError && error.status === 429) {
-    return 'Kısa sürede çok fazla kod istendi. Biraz bekleyip tekrar dene.';
+    return 'Kısa sürede çok fazla eşleştirme istendi. Biraz bekleyip tekrar dene.';
   }
   if (error instanceof ApiError && error.status === 403) {
-    return 'Bu hesap veya site adresiyle kod oluşturulamıyor.';
+    return 'Bu hesap veya site adresiyle eşleştirme başlatılamıyor.';
   }
-  return 'Bağlantı kodu oluşturulamadı. Tekrar dene.';
+  return 'Eşleştirme bağlantısı oluşturulamadı. Tekrar dene.';
 }
 
-export function useAgentPairingCode(request: Lab['request']) {
-  const [pairing, setPairing] = useState<Pairing>();
+function useAgentPairing(request: Lab['request']) {
+  const [pairing, setPairing] = useState<Pairing & { target: PairingTarget }>();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -45,21 +65,22 @@ export function useAgentPairingCode(request: Lab['request']) {
     if (!pairing) return;
     const timer = window.setTimeout(() => {
       setPairing(undefined);
-      setNotice('Bağlantı kodunun süresi doldu. Yeni bir kod oluşturabilirsin.');
+      setNotice('Eşleştirme bağlantısının süresi doldu. Yeni bir bağlantı oluşturabilirsin.');
     }, Date.parse(pairing.expires_at) - Date.now());
     return () => window.clearTimeout(timer);
   }, [pairing]);
 
-  const createCode = async () => {
+  const createPairing = async (target: PairingTarget) => {
     setCreating(true);
     setError('');
     setNotice('');
     try {
       const result = await request<Pairing>('/agent-pairings', { method: 'POST', body: '{}' });
-      if (typeof result.code !== 'string' || !result.code || !Number.isFinite(Date.parse(result.expires_at))) {
+      if (typeof result.code !== 'string' || !pairingCodePattern.test(result.code) || !Number.isFinite(Date.parse(result.expires_at))) {
         throw new Error('Invalid pairing response');
       }
-      setPairing(result);
+      setPairing({ ...result, target });
+      return result;
     } catch (err) {
       setError(pairingError(err));
     } finally {
@@ -67,30 +88,69 @@ export function useAgentPairingCode(request: Lab['request']) {
     }
   };
 
-  return { pairing, creating, error, notice, createCode };
+  return { pairing, creating, error, notice, createPairing };
 }
 
-export function AgentPairingCode({ controls }: { controls: PairingControls }) {
-  const { pairing, creating, error, notice, createCode } = controls;
+function AgentPairingActions({ controls, panelUrl, canShare }: {
+  controls: PairingControls; panelUrl?: string; canShare: boolean;
+}) {
+  const { pairing, creating, error, notice, createPairing } = controls;
+  const remotePanel = panelUrl ?? (window.location.protocol === 'https:' && !isLoopbackHost(window.location.hostname) ? currentPanel() : undefined);
+  const connect = async () => {
+    const result = await createPairing('local');
+    if (result) window.location.assign(agentHref(currentPanel(), result.code));
+  };
   return <>
-    <button type="button" className="button secondary" disabled={creating} onClick={() => void createCode()}>
-      {creating ? 'Kod oluşturuluyor…' : pairing ? 'Yeni bağlantı kodu oluştur' : 'Bağlantı kodu oluştur'}
+    <button type="button" className="button primary" disabled={creating} onClick={() => void connect()}>
+      Bu bilgisayarı bağla
     </button>
-    {pairing && <>
+    <button type="button" className="button secondary" disabled={creating} onClick={() => void createPairing('manual')}>
+      Elle bağlantı kodu oluştur
+    </button>
+    {canShare && remotePanel && <button type="button" className="button secondary" disabled={creating} onClick={() => void createPairing('share')}>
+      Başka bilgisayar için bağlantı oluştur
+    </button>}
+    {creating && <p role="status">Eşleştirme hazırlanıyor…</p>}
+    <CopyValue label="Panel adresi" value={currentPanel()} buttonLabel="Panel adresini kopyala"/>
+    {pairing && pairing.target !== 'share' && <>
       <CopyValue key={pairing.code} label="Bağlantı kodu" value={pairing.code} buttonLabel="Bağlantı kodunu kopyala"/>
-      <p>Bu kod <time dateTime={pairing.expires_at}>{new Date(pairing.expires_at).toLocaleTimeString('tr-TR')}</time> saatine kadar bir kez kullanılabilir.</p>
+      <p>Elle bağlanmak için Agent’ta <strong>Elle eşleştir</strong>’i açıp panel adresini ve kodu yapıştır.</p>
+    </>}
+    {pairing?.target === 'local' && <p>Agent açılmadıysa <a href={agentHref(currentPanel(), pairing.code)}>Agent’ı yeniden aç</a>.</p>}
+    {remotePanel && pairing?.target === 'share' && <>
+      <CopyValue key={pairing.code} label="Eşleştirme bağlantısı" value={shareHref(remotePanel, pairing.code)} buttonLabel="Bağlantıyı kopyala"/>
+      <p>Bağlantıyı kartın başındaki kişiye gönder. Kendi hesabıyla giriş yapıp Agent’ı açabilir.</p>
+    </>}
+    {pairing && <>
+      <p>Tek kullanımlık eşleştirmenin son saati <time dateTime={pairing.expires_at}>{new Date(pairing.expires_at).toLocaleTimeString('tr-TR')}</time>.</p>
     </>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
   </>;
 }
 
-function InstallationPairingCode({ request }: { request: Lab['request'] }) {
-  const pairingControls = useAgentPairingCode(request);
-  return <AgentPairingCode controls={pairingControls}/>;
+function InstallationPairing({ request, panelUrl, operator }: Props) {
+  const controls = useAgentPairing(request);
+  return <AgentPairingActions controls={controls} panelUrl={panelUrl} canShare={operator}/>;
 }
 
-function InstallationSteps({ operator, request, tunnelUrl, pairingControls }: Props) {
+function AgentDownloadLink() {
+  return <a className="button secondary" href={installerPath()} download><Icon name="download" size={16}/>Windows için Agent’ı indir</a>;
+}
+
+export function AgentHandoff({ code, onDismiss }: { code: string; onDismiss: () => void }) {
+  return <section className="agent-handoff guide-panel" aria-label="Bilgisayar eşleştirme bağlantısı">
+    <h2>Bu bilgisayarı ekibe bağla</h2>
+    <p>Agent kuruluysa aç ve hangi çalışma alanına bağlanacağını onayla.</p>
+    <div className="access-actions">
+      <a className="button primary" href={agentHref(currentPanel(), code)}>Agent’ı aç ve bağla</a>
+      <AgentDownloadLink/>
+      <button type="button" className="text-button" onClick={onDismiss}>Kapat</button>
+    </div>
+  </section>;
+}
+
+function InstallationSteps({ operator, request, panelUrl }: Props) {
   const [installation, setInstallation] = useState<Installation>();
   const [loadFailed, setLoadFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -116,31 +176,21 @@ function InstallationSteps({ operator, request, tunnelUrl, pairingControls }: Pr
   }
   if (!installation) return <p className="agent-install-steps" role="status">Kurulum durumu kontrol ediliyor…</p>;
 
-  const localPanel = isLoopbackHost(window.location.hostname);
-  const panelAddress = <CopyValue label="Site adresi" value={window.location.origin + workspacePrefix()} buttonLabel="Site adresini kopyala"/>;
   return <ol className="guide-steps agent-install-steps">
     <li>
       <strong>Agent’ı kur</strong>
       {installation.installer_available
         ? <><p>Kurulum dosyasını kartın takılacağı Windows bilgisayarında aç.</p>
-          <a className="button secondary" href={`${workspacePrefix()}/api/agent-installer`} download><Icon name="download" size={16}/>Windows için Agent’ı indir</a></>
+          <AgentDownloadLink/></>
         : <p>{installation.pairing_enabled ? 'Windows kurulum dosyası henüz sunucuda yok.' : 'Agent’ı indirmek için paneli HTTPS üzerinden veya sunucunun kendi bilgisayarında aç.'}</p>}
     </li>
     <li>
       <strong>Bilgisayarı eşleştir</strong>
-      <p>Agent’a bağlantı adresini ve tek kullanımlık bağlantı kodunu gir.</p>
-      {tunnelUrl ? <>
-        <p>Kart başka bilgisayardaysa Agent’ın “Panel adresi” alanına bu geçici adresi yapıştır.</p>
-        <CopyValue key={tunnelUrl} label="Geçici Agent adresi" value={tunnelUrl} buttonLabel="Geçici Agent adresini kopyala"/>
-        <details><summary>Panelin kendi adresini göster</summary>{panelAddress}</details>
-      </> : <>
-        {localPanel && <p>Bu adres yalnızca panelin çalıştığı bilgisayarda kullanılabilir. Kart başka bir bilgisayardaysa erişilebilir HTTPS adresini veya açık bir Agent tünelinin adresini kullan.</p>}
-        {panelAddress}
-      </>}
       {!installation.pairing_enabled ? <p>Bu site adresinde bilgisayar eşleştirme kullanılamıyor.</p>
-        : operator ? pairingControls ? <AgentPairingCode controls={pairingControls}/>
-          : <InstallationPairingCode request={request}/>
-        : <p>Bağlantı kodunu bir operatör oluşturabilir.</p>}
+        : <>
+          <p>Bu bilgisayarda Agent’ı aç ve bağlantıyı onayla.</p>
+          <InstallationPairing request={request} panelUrl={panelUrl} operator={operator}/>
+        </>}
     </li>
     <li><strong>Kartı tak</strong><p>Kartı USB ile bağla. Bilgisayarlar sayfasında kartın adına tıklayarak terminalini açabilirsin.</p></li>
   </ol>;

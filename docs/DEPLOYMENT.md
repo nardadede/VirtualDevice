@@ -11,24 +11,30 @@
 Docker Engine, Compose, sunucuya yönelen alan adı ve 80/443 erişimi gerekir. Bu adımlar harici dağıtım yapar; yerel başlatıcı bunları otomatik çalıştırmaz.
 
 1. `.env.example` dosyasını `.env` olarak kopyalayın.
-2. `VD_DOMAIN` değerini belirleyin. Var olan tek çalışma alanını taşırken `VD_ADMIN_EMAIL` değerini eski yönetici hesabıyla eşleştirin. Yeni şirketler yönetici hesaplarını siteden açar. Eski çalışma alanına elle bağlanacak Agent’lar için `VD_AGENT_KEYS` alanında her Agent’a ayrı anahtar verilebilir. Anahtarı aşağıdaki komutla üretebilirsiniz.
+2. `VD_DOMAIN` değerini belirleyin. Var olan tek çalışma alanını taşırken `VD_ADMIN_EMAIL` değerini eski yönetici hesabıyla eşleştirin. Eski çalışma alanına elle bağlanacak Agent’lar için `VD_AGENT_KEYS` alanında her Agent’a ayrı anahtar verilebilir. Anahtarı aşağıdaki komutla üretebilirsiniz.
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
 3. Depo kökünde `docker compose up --build -d`.
-4. Siteyi açıp **Şirket oluştur** ile bir çalışma alanı açın veya şirket kodunuzu girin. Demo bu dağıtımda kapalıdır.
+4. Siteyi açıp şirket kodunuzu girin. Yeni bir çalışma alanı için platform yöneticisi yapılandırılmışsa onun gönderdiği davet bağlantısını kullanın. Platform yöneticisi yapılandırılmamışsa ana sayfadaki **Şirket oluştur** formunu kullanabilirsiniz.
 
 Caddy HTTPS ve WebSocket bağlantılarını iletir. `database` biriminde mevcut çalışma alanının veritabanı, şirket dizini ve şirket başına ayrı SQLite dosyası saklanır. Backend portuna güvenilir proxy erişir. Sunucuyu **tek worker** çalıştırın. Sunucu ve Agent saatlerini NTP ile eşitleyin.
 
 ## Kullanıcı yönetimi
 
-Ana sayfadaki **Şirket oluştur** formu yeni bir çalışma alanı ve ilk yönetici hesabını açar. Her şirketin kendi çalışma alanı adresi, üye listesi, kartları ve Agent bağlantıları vardır. Eski panelden gelen hesap ve kayıtlar **Mevcut çalışma alanı** üzerinden erişilebilir.
+Her şirketin kendi giriş kodu, üye listesi, kartları ve Agent bağlantıları vardır. Şirket oluşturmayı davetle yönetmek için `.env` dosyanızda `VD_PLATFORM_ADMIN_EMAIL` ve `VD_PLATFORM_ADMIN_HASH` alanlarını doldurun. Parola özetini proje ortamında aşağıdaki komutla üretin.
 
-Yönetici **Bilgisayarlar → Ekip üyeleri** üzerinden ad, e-posta ve rol girerek üye ekler. Panelin verdiği tek kullanımlık daveti üyeye iletir. Davet 24 saat içinde açılır ve üye parolasını kendisi belirler. Daveti bekleyen üye için yönetici yeni bağlantı üretebilir. Yönetici rollerini sonradan değiştirebilir. Rol değişince ilgili üyenin mevcut oturumları sona erer.
+```bash
+python -c "from getpass import getpass; from virtualdevice.server.store import password_hash; print(password_hash(getpass('Site admin password: ')))"
+```
 
-Yeni üyelere kart erişimi başlangıçta kapalıdır. Yönetici **Bilgisayarlar → Kart erişimi** üzerinden **İzleme** veya **Kontrol** izni verir. Kontrol için Operatör rolü gerekir. İzleyiciler yetkili oldukları kartları ve raporları görebilir, sürmekte olan deneye gözlem ekleyebilir. Yerel demoda hazır hesaplar kullanılır.
+Sunucuyu yeniden başlatıp `/site-admin/` adresinden giriş yapın. Site yöneticisi alıcı e-postasına bağlı 24 saatlik tek kullanımlık bağlantıyı oluşturur ve alıcıya iletir. Alıcı şirket adını, benzersiz şirket kodunu, ad soyadını ve parolasını seçer. Mevcut şirket koduyla giriş yapmak için ana sayfayı kullanın.
+
+Yönetici **Yönetim → Ekip üyeleri** üzerinden ad, e-posta ve rol girerek üye ekler. Panelin verdiği tek kullanımlık daveti üyeye iletir. Davet 24 saat içinde açılır ve üye parolasını kendisi belirler. Daveti bekleyen üye için yönetici yeni bağlantı üretebilir. Yönetici rollerini sonradan değiştirebilir. Rol değişince ilgili üyenin mevcut oturumları sona erer.
+
+Yeni üyelere diğer bilgisayarların kartları için erişim başlangıçta kapalıdır. Yönetici **Yönetim → Kart erişimi** üzerinden **İzleme** veya **Kontrol** izni verir. Kontrol için Operatör rolü gerekir. İzleyici kendi bilgisayarını eşleştirdiğinde o Agent’ın yeni algıladığı kartlara izleme izni alır. İzleyiciler yetkili oldukları kartları ve raporları görebilir, sürmekte olan deneye gözlem ekleyebilir. Yerel demoda hazır hesaplar kullanılır.
 
 Sunucuda CLI ile mevcut çalışma alanını yönetmek için ilgili SQLite dosyası seçilebilir.
 
@@ -49,8 +55,9 @@ Docker’da `docker compose exec server python -m virtualdevice.server.users ...
 ### Windows kurulum dosyası ve panelden eşleştirme
 
 1. **Bilgisayarlar → Bilgisayar bağla → Windows için Agent’ı indir** yoluyla kurulum dosyasını kartın takılı olduğu bilgisayara indirin.
-2. Kurulumu açın. Agent penceresinde panelin HTTPS adresini ve bilgisayar adını girin. Operatör hesabıyla açtığınız **Bilgisayar bağla** bölümünde bir bağlantı kodu oluşturun. Beş dakika içinde kodu Agent’a yapıştırıp **Eşleştir ve bağlan** düğmesine basın.
-3. Bilgisayar panelde çevrimiçi göründüğünde USB kartını takın. Agent desteklenen kart profillerini otomatik tanır. Agent sonraki açılışta kayıtlı bağlantıyla yeniden bağlanır. Kartı panelden kullanırken Agent uygulamasını açık tutun.
+2. Agent’ı kurun. Kartın takılı olduğu bilgisayarda kendi hesabınızla panele girin ve **Bu bilgisayarı bağla** düğmesine basın. Agent penceresinde çalışma alanı adresini kontrol edip onaylayın.
+3. Elle eşleştirmek için panelde **Elle bağlantı kodu oluştur**’a basın. Agent’ta **Elle eşleştir** ekranına panel adresini ve kodu girin. Kod tek kullanımlıktır ve beş dakika içinde kullanılmalıdır.
+4. Bilgisayar panelde çevrimiçi göründüğünde USB kartını takın. Agent desteklenen kart profillerini otomatik tanır. Sonraki açılışta mevcut eşleştirmeyi Agent’ın **Elle eşleştir → Kayıtlı bağlantıyı kullan** seçeneğiyle açabilirsiniz. Kartı panelden kullanırken Agent’ı açık tutun.
 
 Kurulum paketi Windows 10 ve üzeri x64 sistemler içindir. Kaynak koddan kurulumda paketi `uv` ve Inno Setup 6.7.3 yüklü bir Windows bilgisayarda `powershell -ExecutionPolicy Bypass -File scripts/build-agent-windows.ps1` ile üretin. Betik doğrulanmış Python 3.14.10 çalışma zamanını ve sabitlenmiş paketleme bağımlılıklarını ayrı bir derleme ortamında kullanır. Panelin indireceği paket `dist/windows/VirtualDevice-Agent-Setup.exe` konumunda oluşur. Docker Compose bu klasörü sunucuya salt okunur bağlar. Başka bir kurulumda sunucudaki dosyanın yolunu `VD_AGENT_INSTALLER` ile belirleyebilirsiniz. Yerel denemede Agent ve panel aynı bilgisayardaysa çalışma alanının `http://127.0.0.1` ile başlayan adresini kullanabilirsiniz.
 
@@ -64,17 +71,11 @@ Sunucu, çevrimdışı kayıtlar dahil Agent başına 128 ve çalışma alanı b
 
 **Bağlantı sihirbazı** bilgisayardan haber gelmediğinde, kart görülmediğinde ve seri port açılamadığında farklı adımlar gösterir. Güncel Agent, işletim sisteminin bildirdiği port meşgul veya erişim engeli durumlarını iletir. **PING testi** kart yazılımının yanıt verip vermediğini ayrıca kontrol eder.
 
-### Bağlantı ayarları ve sunum tüneli
+### Bağlantı ayarları
 
 Yönetici **Bilgisayarlar → Bağlantı ayarları** ekranında Agent heartbeat aralığını ve çevrimdışı zaman aşımını değiştirebilir. Varsayılan değerler 10 ve 30 saniyedir. Aralık 5–30, zaman aşımı 30–180 saniye ve aralığın en az üç katı olabilir. Ayarlar veritabanında saklanır. Güncel Agent ayarı bir sonraki heartbeat yanıtında veya yeniden bağlandığında alır. Önceki Agent sürümleri 10 saniyelik gönderim aralığını kullanmaya devam eder.
 
-Parola korumalı yerel panelde yönetici aynı ekrandan 5–120 dakikalık **Geçici Agent tüneli** başlatabilir. İlk kullanımda sunucunun çalıştığı bilgisayara `cloudflared` kurun. Sunucu aracı sistem `PATH` değişkeninde, Windows’ta `.local/sunum-tools/cloudflared.exe` konumunda veya `VD_CLOUDFLARED` ile belirtilen dosyada arar. Kurulumdan sonra tüneli panelden başlatabilirsiniz. [Cloudflare indirme sayfası](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/).
-
-Windows’ta depo kökünden `powershell -ExecutionPolicy Bypass -File scripts/start-panel.ps1` ile `http://127.0.0.1:8010` adresinde paneli açın. Yeni kurulumda **Şirket oluştur** üzerinden yönetici e-postasını ve parolasını seçin. Sonraki girişlerde çalışma alanı adresini veya şirket kodunu kullanabilirsiniz.
-
-**Geçici Agent tüneli** bölümünde **Web panelini de paylaş** seçiliyse **Tüneli başlat** aynı HTTPS çalışma alanı adresini hem panel hem Agent için açar. **Bağlantı kodu oluştur** ile aldığınız kodu ve **Agent adresi**ni kartın takılı olduğu bilgisayardaki Windows Agent’a girin. Uzaktaki üyeye tünel açıldıktan sonra **Ekip üyeleri** ekranında üretilen davet bağlantısını gönderin. Yönetici ilgili karta **İzleme** yetkisi verince kart izleyicinin **Kartlar** ekranına gelir. Tüneli sunucunun yerel yönetici panelinden başlatıp durdurabilirsiniz.
-
-**Süreyi uzat** ile kalan süreyi toplam 120 dakikaya kadar çıkarabilirsiniz. Uzatmada adres ve bağlantılar korunur. Tünel kapandığında o adresteki Agent ve tarayıcı bağlantıları kesilir. Yeni bir tünelde Agent’ı yeni adres ve yeni kodla eşleştirin.
+Çevrimdışı bilgisayarı arşivleyebilir veya şirket yöneticisi olarak silebilirsiniz. Silme eski eşleştirmeyi ve kart envanterini kaldırır. Sonuçlanmamış firmware işlemi varsa bilgisayar silinemez.
 
 **İşlem geçmişi → Bağlantılar** kartın algılanmasını, kaybolmasını ve seri port durumundaki değişiklikleri kaydeder. Kart, bilgisayar, olay anındaki port ve saat kayıtta görünür. Bilgisayarın bağlantısı kesildiğinde ayrı bir bilgisayar olayı yazılır. Kart olayları kullanıcının kart erişimine göre gösterilir.
 

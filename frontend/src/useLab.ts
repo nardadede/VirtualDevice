@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useComputerArchive } from './useComputerArchive';
 import { api, ApiError, devicePath, workspacePrefix, type ApiInit } from './api';
-import { appendRecords, effectiveDeviceRole, emptyStream, mergeDeviceSnapshot, mergeJobs, updateDeviceFromSerial, type Activity, type Agent, type Device, type FirmwareJob, type SerialRecord, type StreamState, type User } from './model';
+import { appendRecords, effectiveDeviceRole, emptyStream, latestSeenDevice, mergeDeviceSnapshot, mergeJobs, updateDeviceFromSerial, type Activity, type Agent, type Device, type FirmwareJob, type SerialRecord, type StreamState, type User } from './model';
 
 type Frame =
   | { type: 'snapshot'; devices: Device[]; restricted?: boolean; access_changed?: boolean }
@@ -25,8 +25,11 @@ export function useLab(user: User, onUnauthorized: () => void, connectedComputer
   const revokedHosts = new Set(agents.filter(agent => agent.revoked).map(agent => agent.id));
   const eligibleDevices = devices.filter(device => !revokedHosts.has(device.agent_id) &&
     (!archive.archivedIds.has(device.agent_id) || activeHosts.has(device.agent_id)));
-  const listedDevices = connectedComputersOnly ? eligibleDevices.filter(device =>
-    activeHosts.has(device.agent_id) || device.online || device.status === 'recovering' || device.status === 'flashing') : eligibleDevices;
+  const connectedDevices = eligibleDevices.filter(device =>
+    activeHosts.has(device.agent_id) || device.online || device.status === 'recovering' || device.status === 'flashing');
+  const lastSeen = latestSeenDevice(eligibleDevices);
+  const listedDevices = !connectedComputersOnly ? eligibleDevices
+    : connectedDevices.length ? connectedDevices : lastSeen ? [lastSeen] : [];
   const selectedId = (listedDevices.find(device => device.id === requestedId) ??
     listedDevices.find(device => device.online) ?? listedDevices[0])?.id ?? null;
   if (requestedId !== selectedId) setSelectedId(selectedId);

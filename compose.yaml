@@ -10,6 +10,8 @@ services:
       VD_ALLOWED_ORIGINS: https://${VD_DOMAIN:?Set VD_DOMAIN in .env}
       VD_ADMIN_EMAIL: ${VD_ADMIN_EMAIL:-}
       VD_ADMIN_PASSWORD: ${VD_ADMIN_PASSWORD:-}
+      VD_PLATFORM_ADMIN_EMAIL: ${VD_PLATFORM_ADMIN_EMAIL:-}
+      VD_PLATFORM_ADMIN_HASH: ${VD_PLATFORM_ADMIN_HASH:-}
       VD_AGENT_KEYS: ${VD_AGENT_KEYS:-}
     volumes:
       - database:/data

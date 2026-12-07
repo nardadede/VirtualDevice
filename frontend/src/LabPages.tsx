@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './visuals';
 import type { Lab } from './Workspace';
-import type { Agent, Device } from './model';
+import { latestSeenDevice, type Agent, type Device } from './model';
 import type { useComputerArchive } from './useComputerArchive';
 import './access.css';
 
@@ -34,7 +34,7 @@ export function Help({ showConnection, onOpenWizard }: { showConnection: boolean
       <details><summary>Sanal kart nedir?</summary><p>Fiziksel kart bağlamadan deneyebileceğin bir karttır. Seri çıktıyı, ölçümleri ve yazılım yükleme sonucunu simülatör üretir. Kart listesinde “Sanal” etiketiyle görünür.</p></details>
       <details><summary>Deney raporunu nasıl alırım?</summary><p>Kartın Deney sekmesinde “Deneyi başlat”a bas. Terminalden komutlarını gönder. Kartın yanındaki arkadaşın aynı deneye kendi hesabından gözlem notu ekleyebilir. “Deneyi bitir”e bastığında komutları, karttan gelen mesajları, yükleme sonuçlarını ve notları “Raporu indir” ile tek dosyada alabilirsin.</p></details>
       <details open={showConnection}><summary ref={connectionHeading}>Fiziksel kartımı nasıl bağlarım?</summary>
-        <p><strong>Windows’ta</strong> panelde Bilgisayarlar sayfasını aç ve “Bilgisayar bağla”yı seç. Agent’ı kartın takılı olduğu bilgisayara indirip kur. Paneldeki adresi ve tek kullanımlık bağlantı kodunu Agent’a gir. Ardından kartı USB veri kablosuyla tak.</p>
+        <p><strong>Windows’ta</strong> Bilgisayarlar sayfasından Agent’ı kartın takılı olduğu bilgisayara indirip kur. Panelde “Bu bilgisayarı bağla”ya bas veya operatörün gönderdiği eşleştirme bağlantısını aç. Agent’ta bağlantıyı onayla ve kartı USB veri kablosuyla tak.</p>
         <button type="button" className="button secondary" onClick={onOpenWizard}>Sihirbazı aç<Icon name="arrow" size={15}/></button>
         <details className="guide-cli"><summary>Agent’ı komut satırından kuruyorum</summary>
         <h3>Arduino kartlarını otomatik tanı</h3><p>Agent’ı aşağıdaki seçenekle başlatınca USB kimliği tanınan Arduino Micro, Uno R3 ve Uno R4 Minima kartları takıldıkça listede görünür. Micro’nun önceki yükleme kaydına aynı USB yuvasından ulaşabilirsin.</p>
@@ -62,21 +62,24 @@ export function Help({ showConnection, onOpenWizard }: { showConnection: boolean
 
 const signalTime = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'medium' });
 
-function ComputerCard({ agent, cards, onRevoke, archived, onArchive, onOpenDevice }: {
+function ComputerCard({ agent, cards, onRevoke, onDelete, archived, onArchive, onOpenDevice }: {
   agent: Agent;
   cards: Device[];
   onRevoke?: (id: string, emergency: boolean) => Promise<void>;
+  onDelete?: (id: string) => Promise<void>;
   archived: boolean;
   onArchive?: (id: string, archive: boolean) => void;
   onOpenDevice?: (id: string) => void;
 }) {
-  const [confirmation, setConfirmation] = useState<'normal' | 'emergency' | null>(null);
+  const [confirmation, setConfirmation] = useState<'normal' | 'emergency' | 'delete' | null>(null);
   const [revokedHere, setRevokedHere] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const revoked = agent.revoked || revokedHere;
   const connected = agent.online && !revoked;
   const onlineCount = connected ? cards.filter(card => card.online).length : 0;
+  const lastSeen = latestSeenDevice(cards);
+  const displayedCards = connected ? cards : lastSeen ? [lastSeen] : [];
   const emergency = confirmation === 'emergency';
   const revoke = async () => {
     if (!onRevoke) return;
@@ -93,13 +96,23 @@ function ComputerCard({ agent, cards, onRevoke, archived, onArchive, onOpenDevic
     }
   };
 
-  return <article className="computer-card">
+  const remove = async () => {
+    if (!onDelete) return;
+    setBusy(true);
+    setError('');
+    try { await onDelete(agent.id); setConfirmation(null); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Bilgisayar silinemedi.'); }
+    finally { setBusy(false); }
+  };
+
+  return <article className={'computer-card' + (connected ? '' : ' computer-offline')}>
     <div className="computer-top"><span className="computer-icon"><Icon name="devices" size={22}/></span>
       <div className="computer-name"><h2>{agent.name}</h2><p>{agent.simulated ? 'Sanal kart bağlantısı' : 'Fiziksel kart bağlantısı'}</p></div>
       <span className={'computer-status' + (revoked ? ' revoked' : connected ? ' online' : '')} role={revokedHere ? 'status' : undefined}>
         {revoked ? 'Eşleştirme kaldırıldı' : connected ? 'Çevrimiçi' : 'Çevrimdışı'}</span></div>
-    <h3 className="computer-inventory-summary">{cards.length} kayıtlı kart · {onlineCount} çevrimiçi</h3>
-    {cards.length > 0 && <ul className="computer-boards">{cards.map(card => {
+    <h3 className="computer-inventory-summary">{connected ? `${cards.length} kayıtlı kart · ${onlineCount} çevrimiçi`
+      : cards.length ? 'Son görülen kart' : 'Kayıtlı kart yok'}</h3>
+    {displayedCards.length > 0 && <ul className="computer-boards">{displayedCards.map(card => {
       const online = connected && card.online;
       return <li key={card.id}>
         <span className="computer-board-name">{onOpenDevice
@@ -113,10 +126,10 @@ function ComputerCard({ agent, cards, onRevoke, archived, onArchive, onOpenDevic
       ? <time dateTime={agent.last_seen}>{signalTime.format(new Date(agent.last_seen))}</time> : 'Henüz sinyal yok'}</dd></div>
       <div><dt>Bilgisayar kimliği</dt><dd>{agent.id}</dd></div></dl>
     {onRevoke && !revoked && <div className="computer-pairing">
-      {agent.paired && (confirmation ? <div className="access-confirm" role="group" aria-label={`${agent.name} erişimini kaldırmayı onayla`}>
+      {agent.paired && confirmation !== 'delete' && (confirmation ? <div className="access-confirm" role="group" aria-label={`${agent.name} erişimini kaldırmayı onayla`}>
         <p>{emergency
           ? 'Agent’ın anahtarı hemen iptal edilir. Bilgisayarda başlamış yazılım yüklemesi kendi başına sürebilir. Kurtarma kayıtları saklanır.'
-          : 'Bu bilgisayarın bağlantısı kesilecek. Yeniden bağlamak için Agent’a yeni bir bağlantı kodu girmen gerekir. Kart ve işlem kayıtları saklanır.'}</p>
+          : 'Bu bilgisayarın bağlantısı kesilecek. Yeniden bağlamak için panelden yeni bir eşleştirme başlatman gerekir. Kart ve işlem kayıtları saklanır.'}</p>
         <div className="access-actions"><button type="button" className="button danger" disabled={busy} onClick={() => void revoke()}>
           {busy ? 'Erişim kaldırılıyor…' : emergency ? 'Erişimi hemen iptal et' : 'Bilgisayarın erişimini kaldır'}</button>
         <button type="button" className="button secondary" disabled={busy} onClick={() => { setConfirmation(null); setError('') }}>Vazgeç</button></div>
@@ -127,8 +140,20 @@ function ComputerCard({ agent, cards, onRevoke, archived, onArchive, onOpenDevic
       </div>)}
       {!agent.paired && <p className="small muted">Bu bilgisayarın bağlantı anahtarı sunucudan yönetilir.</p>}
     </div>}
-    {onArchive && (archived || !agent.online) && <button type="button" className="button secondary computer-archive-action"
-      onClick={() => onArchive(agent.id, !archived)}>{archived ? 'Arşivden çıkar' : 'Arşivle'}</button>}
+    {((onArchive && (archived || !agent.online)) || (onDelete && agent.paired && !agent.online)) && <div className="access-actions computer-archive-action">
+      {onArchive && (archived || !agent.online) && <button type="button" className="button secondary" disabled={busy}
+        onClick={() => onArchive(agent.id, !archived)}>{archived ? 'Arşivden çıkar' : 'Arşivle'}</button>}
+      {onDelete && agent.paired && !agent.online && confirmation === null &&
+        <button type="button" className="button secondary" onClick={() => setConfirmation('delete')}>Bilgisayarı sil</button>}
+    </div>}
+    {onDelete && !agent.online && confirmation === 'delete' && <div className="access-confirm" role="group" aria-label={`${agent.name} silme onayı`}>
+      <p>Bilgisayar, eşleştirmesi ve kart listesi şirketten kaldırılacak. Deney ve işlem geçmişi saklanır.</p>
+      <div className="access-actions">
+        <button type="button" className="button danger" disabled={busy} onClick={() => void remove()}>Sil ve eşleştirmeyi kaldır</button>
+        <button type="button" className="button secondary" disabled={busy} onClick={() => { setConfirmation(null); setError(''); }}>Vazgeç</button>
+      </div>
+      {error && <p className="access-error" role="alert">{error}</p>}
+    </div>}
   </article>;
 }
 
@@ -142,10 +167,14 @@ export function Agents({ lab, canManageAccess = false, archive, onOpenDevice }: 
       { method: emergency ? 'POST' : 'DELETE', allowNoContent: true });
     void refresh();
   } : undefined;
+  const remove = canManageAccess && request && refresh ? async (id: string) => {
+    await request<void>(`/agents/${encodeURIComponent(id)}`, { method: 'DELETE', allowNoContent: true });
+    void refresh();
+  } : undefined;
   const archived = lab.agents.filter(agent => !agent.online && archivedIds.has(agent.id));
   const visible = lab.agents.filter(agent => agent.online || !archivedIds.has(agent.id));
   const card = (agent: Agent) => <ComputerCard key={agent.id} agent={agent}
-    cards={lab.devices.filter(device => device.agent_id === agent.id)} onRevoke={revoke}
+    cards={lab.devices.filter(device => device.agent_id === agent.id)} onRevoke={revoke} onDelete={remove}
     archived={archivedIds.has(agent.id)} onArchive={updateArchive} onOpenDevice={agent.revoked || (!agent.online && archivedIds.has(agent.id)) ? undefined : onOpenDevice}/>;
 
   return <>
