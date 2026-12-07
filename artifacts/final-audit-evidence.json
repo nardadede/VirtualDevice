@@ -1,0 +1,45 @@
+{
+  "captured_at": "2026-10-19T09:59:05.667503+00:00",
+  "baseline_commit": "1ec6689",
+  "source_pdf_sha256": "d383290a586ba2972d844ebc44e1dfa0de509e339100497c17c04337062722ed",
+  "source_pdf_pages": 3,
+  "requirement_count": 33,
+  "requirement_status_counts": {
+    "Kısmi": 12,
+    "Yazılım doğrulandı": 18,
+    "Eksik fiziksel kabul": 2,
+    "İsteğe bağlı": 1
+  },
+  "compiled_source_and_image_hashes_match": [
+    "examples/esp32/analog_sensor/analog_sensor.ino",
+    "examples/esp32/sensor_lab/sensor_lab.ino"
+  ],
+  "existing_firmware_and_full_partition_parser_passed": true,
+  "recompiled_this_audit": false,
+  "physical_port_opened": false,
+  "linux_netem_executed": false,
+  "docker_engine_available": false,
+  "windows_serial_inventory_count": 0,
+  "interpretation": "Final software audit. No physical-board, two-machine or Linux acceptance is claimed.",
+  "final_verification": {
+    "python_passed": 271,
+    "python_failed": 0,
+    "python_skipped": 0,
+    "frontend_passed": 67,
+    "chromium_passed": 5,
+    "ruff": "passed",
+    "frontend_lint_build": "passed",
+    "python_sdist_wheel": "passed",
+    "wheel_source_files_byte_matched": 21,
+    "live_demo": {
+      "health": {
+        "status": "ok",
+        "version": "0.1.0"
+      },
+      "online_agents": 2,
+      "online_devices": 4,
+      "frontend_asset": "index-DISZ6mBF.js",
+      "viewer_login_logout": "passed"
+    }
+  }
+}

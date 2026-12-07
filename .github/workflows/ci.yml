@@ -1,0 +1,119 @@
+name: Verify VirtualDevice
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+      - run: python -m pip install -r requirements-dev.lock
+      - run: python -m pip install --no-deps -e .
+      - run: python -m ruff check virtualdevice scripts tests
+      - run: python -m pytest -q
+      - run: python -m build
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r requirements-dev.lock
+      - run: .venv/bin/python -m pip install --no-deps -e .
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: qa
+      - run: npm test
+        working-directory: qa
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-evidence
+          path: qa/test-results/
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: "1.5.1"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: esp32-arduino-core-3.3.12-linux
+      - run: arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      - run: arduino-cli core install esp32:esp32@3.3.12 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      - run: arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir .local/firmware/sensor_lab examples/esp32/sensor_lab
+      - run: arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir .local/firmware/analog_sensor examples/esp32/analog_sensor
+  linux-network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r requirements-dev.lock
+      - run: .venv/bin/python -m pip install --no-deps -e .
+      - run: sudo env VD_NETEM_PYTHON="$PWD/.venv/bin/python" bash scripts/netem-lab.sh --profiles baseline,delay50,loss1 --seconds 3
+      - name: Export network measurements without private state
+        if: always()
+        run: |
+          sudo .venv/bin/python - <<'PY'
+          import os, pathlib, shutil
+          destination = pathlib.Path("artifacts/netem")
+          destination.mkdir(parents=True, exist_ok=True)
+          os.chmod(destination, 0o755)
+          for run in pathlib.Path(".local").glob("netem-*"):
+              for pattern in ("environment.json", "*/measurement.json", "*/events.jsonl", "*/*-qdisc.json"):
+                  for source in run.glob(pattern):
+                      target = destination / run.name / source.relative_to(run)
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copyfile(source, target)
+                      os.chmod(target, 0o644)
+                      parent = target.parent
+                      while parent != destination:
+                          os.chmod(parent, 0o755)
+                          parent = parent.parent
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: netem-experiment
+          path: artifacts/netem/

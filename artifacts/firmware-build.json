@@ -1,0 +1,62 @@
+{
+  "captured_at": "2026-10-10T23:41:23.657768+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "arduino_cli": "arduino-cli  Version: 1.5.1 Commit: 01f3d4f2b Date: 2026-06-05T10:22:12Z",
+  "arduino_esp32_core": "3.3.12",
+  "fqbn": "esp32:esp32:esp32",
+  "compile_command": "arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir .local/firmware/<sketch> examples/esp32/<sketch>",
+  "compiled_with_isolated_config": ".local/arduino/arduino-cli.yaml",
+  "sketches": [
+    {
+      "sketch": "examples/esp32/analog_sensor/analog_sensor.ino",
+      "source_sha256": "798409ba1dc08d3cd13269e5ce2d90157f0459d385744e6fa500d58b4d32b447",
+      "application_image": ".local/firmware/analog_sensor/analog_sensor.ino.bin",
+      "application_bytes": 281376,
+      "application_sha256": "e2396790da1b74cfd161bdaa3ad4f429c299482122b9069fa878565e6bfb78c0",
+      "production_image_validator_accepted": true,
+      "rejected_non_application_images": [
+        "bootloader.bin",
+        "merged.bin"
+      ],
+      "compiled_application_partitions": [
+        {
+          "label": "app0",
+          "offset": "0x10000",
+          "size_bytes": 1310720
+        },
+        {
+          "label": "app1",
+          "offset": "0x150000",
+          "size_bytes": 1310720
+        }
+      ]
+    },
+    {
+      "sketch": "examples/esp32/sensor_lab/sensor_lab.ino",
+      "source_sha256": "85ec798751a37c19eb88a5b6ef63e37451abb4e48bc2c40cb0dd153a0a51dae3",
+      "application_image": ".local/firmware/sensor_lab/sensor_lab.ino.bin",
+      "application_bytes": 277536,
+      "application_sha256": "c1ba9a8f64067040cdc3dfb9af1bce2dbd17f81390046d1cb9c457c2fb42cc87",
+      "production_image_validator_accepted": true,
+      "rejected_non_application_images": [
+        "bootloader.bin",
+        "merged.bin"
+      ],
+      "compiled_application_partitions": [
+        {
+          "label": "app0",
+          "offset": "0x10000",
+          "size_bytes": 1310720
+        },
+        {
+          "label": "app1",
+          "offset": "0x150000",
+          "size_bytes": 1310720
+        }
+      ]
+    }
+  ],
+  "physical_port_opened": false,
+  "physical_flash_boot_verified": false,
+  "interpretation": "Real cross-compilation and production image parsing only. Compiled partition offsets do not establish the partition table already on a physical board. No physical device was accessed."
+}
