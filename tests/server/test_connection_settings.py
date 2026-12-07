@@ -73,13 +73,13 @@ def test_tunnel_start_stop_is_restricted_to_authenticated_local_administrator(tm
             return {"available": True, "state": self.state, "url": None, "expires_at": None, "message": None}
 
         async def start(self, duration_minutes, *, share_panel=False):
-            assert duration_minutes == 30
+            assert duration_minutes == 180
             assert share_panel is False
             self.state = "starting"
             return self.status()
 
         async def extend(self, duration_minutes):
-            assert duration_minutes == 15
+            assert duration_minutes == 140
             self.state = "running"
             return self.status()
 
@@ -97,13 +97,15 @@ def test_tunnel_start_stop_is_restricted_to_authenticated_local_administrator(tm
         login(client)
         assert client.get(TUNNEL).json()["available"] is True
         assert client.post(TUNNEL, json={"duration_minutes": 30}, headers={"Origin": "https://other.example"}).status_code == 403
-        for duration in (4, 121, True, "30"):
+        for duration in (4, True, "30"):
             assert client.post(TUNNEL, json={"duration_minutes": duration}).status_code == 422
-        response = client.post(TUNNEL, json={"duration_minutes": 30})
+        assert client.post(TUNNEL, json={}).status_code == 422
+        response = client.post(TUNNEL, json={"duration_minutes": 180})
         assert response.status_code == 202
         assert response.json()["state"] == "starting"
         assert client.patch(TUNNEL, json={"duration_minutes": "15"}).status_code == 422
-        assert client.patch(TUNNEL, json={"duration_minutes": 15}).json()["state"] == "running"
+        assert client.patch(TUNNEL, json={"duration_minutes": None}).status_code == 422
+        assert client.patch(TUNNEL, json={"duration_minutes": 140}).json()["state"] == "running"
         assert client.delete(TUNNEL).json()["state"] == "stopped"
 
     with TestClient(app, base_url="https://lab.example", client=("203.0.113.7", 50001)) as client:

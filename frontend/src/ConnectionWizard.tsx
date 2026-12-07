@@ -190,7 +190,7 @@ function WizardContent({ lab, user, onOpenDevice, onOpenGuide }: Props) {
     : !live ? { label: 'Güncelleme bekleniyor', tone: 'wait' }
     : hostOnline ? { label: 'Agent bağlı', tone: 'good' }
     : agent ? { label: 'Agent çevrimdışı', tone: 'issue' } : { label: 'Bağlantı bekleniyor', tone: 'wait' };
-  const hostText = agent?.revoked ? 'Bilgisayarlar sayfasından yeni bir bağlantı kodu oluştur. Kartın takılı olduğu bilgisayarda VirtualDevice Agent’ı aç ve Yeni eşleştirme seçeneğiyle bu kodu gir.'
+  const hostText = agent?.revoked ? 'Bilgisayarlar sayfasından yeni bir eşleştirme başlat. Kartın takılı olduğu bilgisayarda açılan Agent penceresinden bağlantıyı onayla.'
     : !live ? 'Tarayıcı ile sunucu arasında canlı bağlantı kurulunca Agent durumu güncellenir.'
     : hostOnline ? agent.name + ' bilgisayarındaki Agent bu sunucuya kimliğini doğrulayarak bağlandı.'
     : 'Kartın takılı olduğu bilgisayarda VirtualDevice Agent’ı aç. Bağlantı durumu ve sunucu adresini Agent penceresinden kontrol et.';

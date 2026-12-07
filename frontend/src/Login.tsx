@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, workspacePrefix } from './api';
+import { clearLoginEmail, readLoginEmail } from './loginEmail';
 import type { User } from './model';
 import { Icon, Logo } from './visuals';
 import './login.css';
@@ -39,7 +40,7 @@ export default function Login({ demoMode, onLogin, notice, workspaceName, setupA
   const [settingUp, setSettingUp] = useState(false);
   const [company, setCompany] = useState('');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => readLoginEmail(workspacePrefix()));
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState<Entry | null>(null);
   const [error, setError] = useState('');
@@ -61,6 +62,7 @@ export default function Login({ demoMode, onLogin, notice, workspaceName, setupA
         viewer: { path: '/auth/demo', body: { role: 'viewer' } },
       }[entry];
       const { user } = await api<{ user: User }>(path, { method: 'POST', body: JSON.stringify(body) });
+      if (entry === 'account') clearLoginEmail(workspacePrefix());
       onLogin(user);
     } catch (err) {
       setError(loginError(err, entry));

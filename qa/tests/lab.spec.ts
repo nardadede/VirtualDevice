@@ -454,6 +454,7 @@ test('Agents, Activity and setup remain accessible across desktop, tablet and ph
     json: { installer_available: true, pairing_enabled: true },
   }));
   await enter(page, true);
+  await expect(page.getByRole('navigation', { name: 'Ana menü' }).getByRole('button', { name: 'Yönetim', exact: true })).toHaveCount(0);
   for (const section of [
     { navigation: 'Bilgisayarlar', heading: 'Bilgisayarlar', screenshot: 'agents' },
     { navigation: 'İşlem geçmişi', heading: 'İşlem geçmişi', screenshot: 'activity' },
@@ -471,7 +472,8 @@ test('Agents, Activity and setup remain accessible across desktop, tablet and ph
       await expect(bench.getByRole('list')).toContainText('Workstation A ESP32');
       await page.getByRole('button', { name: 'Bilgisayar bağla', exact: true }).click();
       await expect(page.getByRole('link', { name: 'Windows için Agent’ı indir' })).toBeVisible();
-      await expect(page.getByText('Bağlantı kodunu bir operatör oluşturabilir.')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Bu bilgisayarı bağla', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Elle bağlantı kodu oluştur' })).toBeVisible();
     }
     if (section.navigation === 'İşlem geçmişi') {
       const history = page.getByRole('region', { name: 'Son işlemler' });

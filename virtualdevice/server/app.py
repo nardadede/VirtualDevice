@@ -571,6 +571,11 @@ def create_app(settings: Settings | None = None, *, shared_tunnel: AgentTunnel |
         access_manager(request)
         return coordinator().heartbeat_settings()
 
+    @application.delete("/api/agents/{agent_id}", status_code=204)
+    async def delete_agent(agent_id: str, request: Request):
+        user = access_manager(request)
+        coordinator().delete_offline_agent(agent_id, user)
+
     @application.put("/api/settings/heartbeat")
     async def save_heartbeat_settings(payload: HeartbeatSettings, request: Request):
         access_manager(request)
@@ -596,6 +601,8 @@ def create_app(settings: Settings | None = None, *, shared_tunnel: AgentTunnel |
             raise HTTPException(503, TUNNEL_TOOL_MISSING) from exc
         except AgentTunnelAlreadyActive as exc:
             raise HTTPException(409, "Geçici tünel zaten çalışıyor veya başlatılıyor.") from exc
+        except AgentTunnelDurationExceeded as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @application.patch("/api/settings/tunnel")
     async def extend_tunnel(payload: TunnelRequest, request: Request):
@@ -603,9 +610,9 @@ def create_app(settings: Settings | None = None, *, shared_tunnel: AgentTunnel |
         try:
             return workspace_tunnel_status(await tunnel.extend(payload.duration_minutes), request)
         except AgentTunnelNotRunning as exc:
-            raise HTTPException(409, "Süresini uzatmak için açık bir tünel gerekir.") from exc
+            raise HTTPException(409, str(exc)) from exc
         except AgentTunnelDurationExceeded as exc:
-            raise HTTPException(422, "Tünelin kalan süresi en fazla 120 dakika olabilir.") from exc
+            raise HTTPException(422, str(exc)) from exc
 
     @application.delete("/api/settings/tunnel")
     async def stop_tunnel(request: Request):
@@ -653,7 +660,7 @@ def create_app(settings: Settings | None = None, *, shared_tunnel: AgentTunnel |
 
     @application.post("/api/agent-pairings", status_code=201)
     async def issue_agent_pairing(request: Request):
-        _, user = authenticate(request, operator=True)
+        _, user = authenticate(request)
         require_pairing_transport(request)
         rate_limit(request, pairing_issues, action="pairing code creation", key=user["id"])
         code, expires = application.state.store.issue_agent_code(user["id"], AGENT_PAIRING_SECONDS)
@@ -710,9 +717,11 @@ def create_app(settings: Settings | None = None, *, shared_tunnel: AgentTunnel |
             ):
                 raise ValueError("Invalid Agent metadata")
             descriptors = coordinator().validate_inventory(agent_id, payload.get("devices"))
-            if paired is not None and application.state.store.paired_agent(agent_id)["revoked"]:
-                await websocket.close(code=4401)
-                return
+            if paired is not None:
+                current = application.state.store.paired_agent(agent_id)
+                if current is None or current["revoked"]:
+                    await websocket.close(code=4401)
+                    return
             agent = Agent(
                 agent_id, paired["name"] if paired is not None else payload["name"], payload["simulated"], websocket,
                 heartbeat_settings_supported=payload.get("heartbeat_settings_supported") is True,

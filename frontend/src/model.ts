@@ -86,6 +86,11 @@ export function canResolveFirmware(user: Pick<User, 'role'>, device: Device, age
   return effectiveDeviceRole(user, device) === 'operator' && status === 'unknown' && connection === 'live'
     && agents.some(agent => agent.id === device.agent_id && agent.online);
 }
+export function latestSeenDevice(devices: Device[]): Device | undefined {
+  return devices.reduce<Device | undefined>((latest, device) =>
+    !latest || (device.last_seen ?? '') > (latest.last_seen ?? '') ? device : latest, undefined);
+}
+
 export function filterDevices(devices: Device[], search: string, filter: string, extraLabel?: (device: Device) => string): Device[] {
   const normalize = (text: string) => text.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ı', 'i');
   const query = normalize(search.trim());

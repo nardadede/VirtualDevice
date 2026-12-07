@@ -1,7 +1,6 @@
 import asyncio
 import ipaddress
 import logging
-import math
 import os
 import re
 import socket
@@ -20,7 +19,6 @@ LOGGER = logging.getLogger(__name__)
 _LOOPBACK = "127.0.0.1"
 _STARTUP_SECONDS = 30
 _SHUTDOWN_SECONDS = 2
-_MAX_DURATION_MINUTES = 120
 _LOG_LINE_BYTES = 8192
 _PAIRING_PATH = "/api/agent-pairings/redeem"
 _PAIRED_PATH = re.compile(r"/ws/agent/paired-[0-9a-f]{24}")
@@ -73,6 +71,13 @@ class AgentTunnelStatus(TypedDict):
     expires_at: str | None
     message: str | None
     panel_url: NotRequired[str]
+
+
+def _expiry_timestamp(seconds: int | float):
+    try:
+        return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
+    except (OverflowError, ValueError) as exc:
+        raise AgentTunnelDurationExceeded("Tünel süresi geçerli bir bitiş zamanı için çok büyük.") from exc
 
 
 def _panel_request(scope, path):
@@ -145,36 +150,39 @@ class AgentTunnel:
             status["panel_url"] = self._url
         return status
 
-    async def start(self, duration_minutes: int | float, *, share_panel: bool = False) -> AgentTunnelStatus:
+    async def start(self, duration_minutes: int | float | None, *, share_panel: bool = False) -> AgentTunnelStatus:
         if (self._task and not self._task.done()) or (self._process and self._process.returncode is None):
             raise AgentTunnelAlreadyActive("Geçici Agent tüneli zaten etkin.")
         if not self._available():
             raise AgentTunnelUnavailable("cloudflared kullanılamıyor.")
-        if not math.isfinite(duration_minutes) or duration_minutes <= 0:
-            raise ValueError("Tünel süresi sıfırdan büyük ve sonlu olmalıdır.")
+        duration_seconds = None if duration_minutes is None else duration_minutes * 60
+        if duration_seconds is not None:
+            if duration_seconds <= 0:
+                raise ValueError("Tünel süresi sıfırdan büyük olmalıdır.")
+            _expiry_timestamp(duration_seconds + _STARTUP_SECONDS)
         self._state = "starting"
         self._message = None
         self._share_panel = share_panel
         self._stop_requested = asyncio.Event()
-        self._task = asyncio.create_task(self._run(duration_minutes * 60))
+        self._task = asyncio.create_task(self._run(duration_seconds))
         return self.status()
 
     async def extend(self, duration_minutes: int) -> AgentTunnelStatus:
         now = asyncio.get_running_loop().time()
         deadline = self._deadline
-        if deadline is None or deadline <= now or self._expiry.done() or self._stop_requested.is_set():
-            raise AgentTunnelNotRunning("Uzatılabilecek etkin bir Agent tüneli yok.")
-        if not 5 <= duration_minutes <= _MAX_DURATION_MINUTES:
-            raise ValueError("Uzatma süresi 5–120 dakika aralığında olmalıdır.")
-        new_deadline = deadline + duration_minutes * 60
-        if new_deadline - now > _MAX_DURATION_MINUTES * 60:
-            raise AgentTunnelDurationExceeded("Kalan tünel süresi 120 dakikayı aşamaz.")
-        self._schedule_expiry(new_deadline)
+        if (deadline is None or deadline <= now or self._expiry is None or self._expiry.done()
+                or self._stop_requested.is_set()):
+            raise AgentTunnelNotRunning("Uzatmak için süreli ve açık bir tünel gerekir.")
+        if duration_minutes < 5:
+            raise ValueError("Uzatma süresi en az 5 dakika olmalıdır.")
+        duration_seconds = duration_minutes * 60
+        _expiry_timestamp(duration_seconds)
+        self._schedule_expiry(deadline + duration_seconds)
         return self.status()
 
     def _schedule_expiry(self, deadline: float):
         loop = asyncio.get_running_loop()
-        self._expires_at = (datetime.now(timezone.utc) + timedelta(seconds=deadline - loop.time())).isoformat()
+        self._expires_at = _expiry_timestamp(deadline - loop.time())
         self._deadline = deadline
         if self._expiry_timer is not None:
             self._expiry_timer.cancel()
@@ -193,7 +201,7 @@ class AgentTunnel:
             self._message = None
         return self.status()
 
-    async def _run(self, duration_seconds: float):
+    async def _run(self, duration_seconds: int | float | None):
         loop = asyncio.get_running_loop()
         process = None
         listener = None
@@ -262,13 +270,16 @@ class AgentTunnel:
                         reason = "startup_failed"
                         return
 
-                self._expiry = loop.create_future()
-                watchers.append(self._expiry)
-                self._schedule_expiry(loop.time() + duration_seconds)
+                running_tasks = (*ended, stop)
+                if duration_seconds is not None:
+                    self._expiry = loop.create_future()
+                    watchers.append(self._expiry)
+                    running_tasks += (self._expiry,)
+                    self._schedule_expiry(loop.time() + duration_seconds)
                 self._url = ready.result()
                 self._state = "running"
                 LOGGER.info("Managed Agent tunnel connected")
-                done, _ = await asyncio.wait((*ended, stop, self._expiry), return_when=asyncio.FIRST_COMPLETED)
+                done, _ = await asyncio.wait(running_tasks, return_when=asyncio.FIRST_COMPLETED)
                 if not self._stop_requested.is_set():
                     reason = "expired" if self._expiry in done else "connection_closed"
             except TimeoutError:
@@ -277,6 +288,7 @@ class AgentTunnel:
             except Exception:
                 reason = "connection_closed" if self._state == "running" else "startup_failed"
             finally:
+                self._url = self._expires_at = None
                 self._deadline = None
                 if self._expiry_timer is not None:
                     self._expiry_timer.cancel()
@@ -300,7 +312,6 @@ class AgentTunnel:
                     for task in watchers:
                         task.cancel()
                     await asyncio.gather(*watchers, return_exceptions=True)
-                    self._url = self._expires_at = None
                     self._message = messages.get(reason)
                     self._state = "error" if self._message else "stopped"
                     log_end = LOGGER.warning if self._message else LOGGER.info
@@ -321,7 +332,7 @@ class AgentTunnel:
             and client and client[0] == _LOOPBACK
             and not self._stop_requested.is_set()
             and self._url is not None
-            and self._deadline is not None and asyncio.get_running_loop().time() < self._deadline
+            and (self._deadline is None or asyncio.get_running_loop().time() < self._deadline)
         ):
             headers = scope["headers"]
             host = [value.lower() for name, value in headers if name == b"host"]

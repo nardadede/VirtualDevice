@@ -48,10 +48,29 @@ describe('Bilgisayarlar kart envanteri', () => {
     const agents = [{ ...computer, online: false }, { ...computer, id: 'empty', name: 'Boş tezgâh' }];
     render(<Agents lab={{ agents, devices: [board] }}/>);
     const [offline, empty] = screen.getAllByRole('article').map(element => within(element));
-    expect(offline.getByText('1 kayıtlı kart · 0 çevrimiçi')).toBeDefined();
+    expect(offline.getByText('Son görülen kart')).toBeDefined();
     expect(within(offline.getByRole('listitem')).getByText('Çevrimdışı')).toBeDefined();
     expect(empty.getByText('0 kayıtlı kart · 0 çevrimiçi')).toBeDefined();
     expect(empty.queryByRole('listitem')).toBeNull();
+  });
+
+  it('shows the latest offline card and asks a manager to confirm deletion', async () => {
+    const request = vi.fn().mockResolvedValue(undefined);
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    const old = { ...board, id: 'bench:old', name: 'Eski kart', last_seen: '2026-12-01T12:00:00Z' };
+    const latest = { ...board, last_seen: '2026-12-02T12:00:00Z' };
+    const lab = { agents: [{ ...computer, online: false, paired: true }], devices: [old, latest], request, refresh };
+    const view = render(<Agents lab={lab}/>);
+    expect(screen.getByText(latest.name)).toBeDefined();
+    expect(screen.queryByText(old.name)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Bilgisayarı sil' })).toBeNull();
+    view.rerender(<Agents lab={lab} canManageAccess/>);
+    fireEvent.click(screen.getByRole('button', { name: 'Bilgisayarı sil' }));
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Sil ve eşleştirmeyi kaldır' }));
+    expect(request).toHaveBeenCalledWith('/agents/bench', { method: 'DELETE', allowNoContent: true });
+    await screen.findByRole('button', { name: 'Bilgisayarı sil' });
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('archives individual offline records by account and keeps a reconnected computer in the main list', () => {

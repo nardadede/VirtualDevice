@@ -43,5 +43,10 @@ Source: "{#AgentBundle}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdir
 Name: "{userprograms}\VirtualDevice Agent"; Filename: "{app}\VirtualDevice-Agent.exe"; WorkingDir: "{app}"
 Name: "{userprograms}\VirtualDevice Agent - Üçüncü taraf lisansları"; Filename: "{app}\THIRD-PARTY-NOTICES.txt"
 
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\virtualdevice-agent"; ValueType: string; ValueData: "URL:VirtualDevice Agent"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\virtualdevice-agent"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\virtualdevice-agent\shell\open\command"; ValueType: string; ValueData: """{app}\VirtualDevice-Agent.exe"" ""%1"""
+
 [Run]
 Filename: "{app}\VirtualDevice-Agent.exe"; Description: "VirtualDevice Agent'ı aç"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent

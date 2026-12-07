@@ -14,6 +14,7 @@ from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from virtualdevice import __version__
+from virtualdevice.agent.activation import SCHEME, parse_pairing_link, queue_pairing_link, take_pairing_link
 from virtualdevice.agent.client import AgentClient, AgentConnectionRejected
 from virtualdevice.agent.diagnose import show_usb
 from virtualdevice.agent.pairing import load_connection, pair, save_connection
@@ -49,7 +50,7 @@ async def _run_agent(config, shutdown, messages):
 
 
 class Desktop:
-    def __init__(self, window, directory):
+    def __init__(self, window, directory, *, activation=None):
         self.window = window
         self.directory = directory
         self.config_path = directory / "connection.json"
@@ -60,6 +61,7 @@ class Desktop:
         self.connection = None
         self.usb_window = None
         self.scanning = False
+        self.prompting = False
 
         window.title("VirtualDevice Agent")
         window.minsize(465, 280)
@@ -72,49 +74,53 @@ class Desktop:
         ttk.Label(title, text=f"v{__version__}").pack(side="right")
         self.saved_info = tk.StringVar()
         ttk.Label(outer, textvariable=self.saved_info, wraplength=425).pack(anchor="w")
-        self.status = tk.StringVar(value="Bilgisayar henüz eşleştirilmedi.")
+        self.status = tk.StringVar(value="Bağlantı bekleniyor.")
         ttk.Label(outer, textvariable=self.status, wraplength=420).pack(anchor="w", pady=(7, 16))
 
+        self.pairing_help = ttk.Frame(outer)
+        ttk.Label(self.pairing_help, text="Web panelinde Bilgisayarlar → Bilgisayar bağla → Bu bilgisayarı bağla seçeneğini kullan.",
+                  wraplength=420).pack(anchor="w")
+        self.manual_button = ttk.Button(self.pairing_help, text="Elle eşleştir", command=self.show_form)
+        self.manual_button.pack(anchor="w", pady=(12, 0))
         self.form = ttk.Frame(outer)
         self.site = tk.StringVar()
         self.code = tk.StringVar()
         self.name = tk.StringVar(value=socket.gethostname()[:120])
         for label, value in (("Panel adresi", self.site), ("Bağlantı kodu", self.code), ("Bilgisayar adı", self.name)):
             ttk.Label(self.form, text=label).pack(anchor="w")
-            ttk.Entry(self.form, textvariable=value).pack(fill="x", pady=(3, 10))
-        ttk.Label(self.form, text="Panelde Bilgisayarlar bölümünden bir bağlantı kodu oluştur.",
+            ttk.Entry(self.form, textvariable=value, show="*" if value is self.code else "").pack(fill="x", pady=(3, 10))
+        ttk.Label(self.form, text="Web panelinde Bilgisayarlar bölümünden panel adresini ve elle bağlantı kodunu al.",
                   wraplength=420).pack(anchor="w")
         form_actions = ttk.Frame(self.form)
         form_actions.pack(anchor="w", pady=(12, 0))
         self.pair_button = ttk.Button(form_actions, text="Eşleştir ve bağlan", command=self.connect_new)
         self.pair_button.pack(side="left")
-        self.back_button = ttk.Button(form_actions, text="Kayıtlı bağlantıya dön", command=self.connect_saved)
+        self.back_button = ttk.Button(form_actions, text="Kayıtlı bağlantıyı kullan", command=self.connect_saved)
         self.actions = ttk.Frame(outer)
         self.stop_button = ttk.Button(self.actions, text="Bağlantıyı kes", command=self.disconnect)
         self.stop_button.pack(side="left")
         self.resume_button = ttk.Button(self.actions, text="Yeniden bağlan", command=self.connect_saved)
         self.resume_button.pack(side="left", padx=7)
-        self.new_button = ttk.Button(self.actions, text="Yeni eşleştirme", command=self.show_form)
+        self.new_button = ttk.Button(self.actions, text="Elle yeniden eşleştir", command=self.show_form)
         self.new_button.pack(side="left")
         tools = ttk.Frame(outer)
         tools.pack(side="bottom", fill="x", pady=(16, 0))
         ttk.Button(tools, text="USB aygıtlarını göster", command=self.inspect_usb).pack(side="left")
         ttk.Button(tools, text="Günlüğü aç", command=self.open_log).pack(side="left", padx=7)
-        self.show_form()
+        self.pairing_help.pack(fill="x", anchor="w")
         try:
             self.connection = load_connection(self.config_path)
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError, RecursionError):
-            self.status.set("Kayıtlı bağlantı okunamadı. Panelden yeni bir kod al.")
-        else:
-            self.site.set(self.connection.site)
-            self.name.set(self.connection.name)
-            self.connect_saved()
+            self.status.set("Kayıtlı bağlantı okunamadı. Bilgisayarı panelden yeniden bağla.")
         self.status_timer = window.after(100, self.update_status)
+        if activation is not None:
+            window.after_idle(lambda: self.handle_activation(activation))
 
     def show_form(self):
         self.actions.pack_forget()
+        self.pairing_help.pack_forget()
         if self.connection:
             self.back_button.pack(side="left", padx=7)
             self.status.set("Yeni panelin adresini ve o panelden aldığın bağlantı kodunu gir.")
@@ -170,14 +176,51 @@ class Desktop:
         self.worker.start()
 
     def connect_new(self):
+        self.start_pairing(self.site.get(), self.code.get(), self.name.get())
+
+    def handle_activation(self, activation):
+        if self.closing or self.prompting:
+            return
+        if self.worker and self.worker.is_alive():
+            if self.connection and self.connection.site == activation.site:
+                self.lift_window()
+                return
+            message = "Agent çalışıyor. Yeni bir ekibe bağlanmak için önce ‘Bağlantıyı kes’ düğmesini kullan. Ardından web panelinde tekrar ‘Bu bilgisayarı bağla’ya bas."
+            self.status.set(message)
+            self.lift_window()
+            messagebox.showinfo("VirtualDevice Agent", message, parent=self.window)
+            return
+        self.prompting = True
+        try:
+            self.lift_window()
+            approved = messagebox.askokcancel(
+                "Bu bilgisayarı bağla",
+                f"Bu bilgisayarı aşağıdaki VirtualDevice alanına bağla?\n\n{activation.site}\n\n"
+                "Yetkili operatörler bağlı kartlara komut gönderebilir ve kart yazılımını değiştirebilir.",
+                default=messagebox.CANCEL,
+                parent=self.window,
+            )
+        finally:
+            self.prompting = False
+        if approved and not self.closing:
+            self.start_pairing(activation.site, activation.code, self.name.get())
+
+    def lift_window(self):
+        if self.window.state() == "iconic":
+            self.window.deiconify()
+        self.window.lift()
+
+    def start_pairing(self, site, code, name):
         self.pair_button.state(["disabled"])
         self.back_button.state(["disabled"])
+        self.manual_button.state(["disabled"])
+        self.resume_button.state(["disabled"])
+        self.new_button.state(["disabled"])
         self.status.set("Bilgisayar eşleştiriliyor…")
-        values = self.site.get(), self.code.get(), self.name.get()
 
         def redeem():
             try:
-                connection = pair(*values)
+                connection = pair(site, code, name)
                 save_connection(self.config_path, connection)
             except ValueError as error:
                 self.messages.put(("error", str(error)))
@@ -202,6 +245,7 @@ class Desktop:
             self.show_form()
             return
         self.form.pack_forget()
+        self.pairing_help.pack_forget()
         self.site.set(self.connection.site)
         self.name.set(self.connection.name)
         self.code.set("")
@@ -263,10 +307,14 @@ class Desktop:
                 self.code.set("")
                 self.pair_button.state(["!disabled"])
                 self.back_button.state(["!disabled"])
+                self.manual_button.state(["!disabled"])
                 self.connect_saved()
             elif kind == "error":
                 self.pair_button.state(["!disabled"])
                 self.back_button.state(["!disabled"])
+                self.manual_button.state(["!disabled"])
+                self.resume_button.state(["!disabled"])
+                self.new_button.state(["!disabled"])
                 self.status.set(value)
             elif kind == "usb_report":
                 self.scanning = False
@@ -278,6 +326,14 @@ class Desktop:
                 self.new_button.state(["!disabled"])
             else:
                 self.status.set(value)
+        if not self.closing:
+            try:
+                activation = take_pairing_link(self.directory / "desktop")
+            except (OSError, ValueError):
+                logging.warning("Could not read a desktop activation")
+            else:
+                if activation is not None:
+                    self.handle_activation(activation)
         self.status_timer = self.window.after(100, self.update_status)
 
 
@@ -285,16 +341,38 @@ def main():
     if sys.argv[1:] == ["--version"]:
         print(__version__)
         return
+    activation = None
     if sys.argv[1:]:
-        raise SystemExit("Usage: VirtualDevice-Agent [--version]")
+        if len(sys.argv) != 2 or not sys.argv[1].lower().startswith(f"{SCHEME}:"):
+            raise SystemExit("Usage: VirtualDevice-Agent [--version | connection-link]")
+        try:
+            activation = parse_pairing_link(sys.argv[1])
+        except ValueError as error:
+            window = tk.Tk()
+            window.withdraw()
+            messagebox.showerror("VirtualDevice Agent", str(error), parent=window)
+            window.destroy()
+            return
 
-    window = tk.Tk()
     directory = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VirtualDeviceAgent"
     try:
         lock = StateDirectoryLock(directory / "desktop")
-    except (OSError, ValueError):
+    except ValueError:
+        if activation is not None:
+            try:
+                queue_pairing_link(directory / "desktop", sys.argv[1])
+                return
+            except OSError:
+                pass
+        window = tk.Tk()
         window.withdraw()
-        messagebox.showerror("VirtualDevice Agent", "Agent zaten açık olabilir. Windows’ta açık Agent penceresini kontrol et.")
+        messagebox.showerror("VirtualDevice Agent", "Agent zaten açık olabilir. Windows’ta açık Agent penceresini kontrol et.", parent=window)
+        window.destroy()
+        return
+    except OSError:
+        window = tk.Tk()
+        window.withdraw()
+        messagebox.showerror("VirtualDevice Agent", "Agent’ın yerel ayar klasörü açılamadı.", parent=window)
         window.destroy()
         return
     try:
@@ -302,7 +380,8 @@ def main():
             level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
             handlers=[RotatingFileHandler(directory / "Agent.log", encoding="utf-8", maxBytes=512 * 1024, backupCount=2)],
         )
-        Desktop(window, directory)
+        window = tk.Tk()
+        Desktop(window, directory, activation=activation)
         window.mainloop()
     finally:
         lock.close()

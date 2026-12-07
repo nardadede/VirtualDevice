@@ -191,15 +191,19 @@ async def test_shared_tunnel_serves_one_agent_card_to_two_browser_accounts(tmp_p
             transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
         ) as admin:
             assert (await admin.post(prefix + "/api/auth/login", json={"email": admin_email, "password": password})).is_success
-            started = await admin.post(prefix + "/api/settings/tunnel", json={"duration_minutes": 5, "share_panel": True})
+            tunnel_path = prefix + "/api/settings/tunnel"
+            assert (await admin.post(tunnel_path, json={"duration_minutes": 10 ** 20})).status_code == 422
+            started = await admin.post(tunnel_path, json={"duration_minutes": None, "share_panel": True})
             assert started.status_code == 202
             async with asyncio.timeout(5):
                 while True:
-                    status = (await admin.get(prefix + "/api/settings/tunnel")).json()
+                    status = (await admin.get(tunnel_path)).json()
                     if status["state"] == "running":
                         break
                     await asyncio.sleep(0.01)
             assert status["panel_url"] == status["url"] == site + prefix
+            assert status["expires_at"] is None
+            assert (await admin.patch(tunnel_path, json={"duration_minutes": 5})).status_code == 409
             code = (await admin.post(prefix + "/api/agent-pairings")).json()["code"]
             invited = await admin.post(prefix + "/api/members",
                                        json={"name": "Viewer", "email": viewer_email, "role": "viewer"})
@@ -318,6 +322,28 @@ async def test_tunnel_expires_and_closes_its_listener(tunnel_app, connector):
     assert connector["children"][0].returncode is not None
 
 
+async def test_unlimited_tunnel_forwards_without_a_deadline_until_stopped(tunnel_app, connector):
+    tunnel = agent_tunnel.AgentTunnel(tunnel_app, sys.executable)
+    try:
+        await tunnel.start(None, share_panel=True)
+        status = await wait_for_state(tunnel, "running")
+        assert status["expires_at"] is None
+        assert status["url"] == status["panel_url"] == f"https://{PUBLIC_HOST}"
+        with pytest.raises(agent_tunnel.AgentTunnelNotRunning):
+            await tunnel.extend(5)
+        async with httpx.AsyncClient(base_url=connector["origin"], trust_env=False) as client:
+            response = await client.post(REDEEM_PATH, headers=EDGE_HEADERS, json={})
+            assert response.status_code == 200
+            assert response.json()["managed"] is True
+            assert (await client.get("/", headers=EDGE_HEADERS)).status_code == 200
+            assert (await client.get("/private", headers=EDGE_HEADERS)).status_code == 404
+    finally:
+        assert (await tunnel.stop())["state"] == "stopped"
+    assert connector["children"][0].returncode is not None
+    with pytest.raises(OSError):
+        await asyncio.open_connection("127.0.0.1", int(connector["origin"].rsplit(":", 1)[1]))
+
+
 async def test_stopping_during_subprocess_launch_reaps_the_spawned_child(tunnel_app, connector):
     connector["before_launch"] = asyncio.Event()
     tunnel = agent_tunnel.AgentTunnel(tunnel_app, sys.executable)
@@ -376,13 +402,13 @@ async def test_extension_preserves_the_url_and_replaces_the_expiry(tunnel_app, c
     try:
         await tunnel.start(0.01)
         initial = await wait_for_state(tunnel, "running")
-        extended = await tunnel.extend(5)
+        extended = await tunnel.extend(180)
         assert extended["url"] == initial["url"]
         assert (
             datetime.fromisoformat(extended["expires_at"]) - datetime.fromisoformat(initial["expires_at"])
-        ).total_seconds() == pytest.approx(300, abs=0.02)
+        ).total_seconds() == pytest.approx(10800, abs=0.02)
         with pytest.raises(agent_tunnel.AgentTunnelDurationExceeded):
-            await tunnel.extend(120)
+            await tunnel.extend(10 ** 400)
         await asyncio.sleep(0.7)
         assert tunnel.status() == extended
         assert len(connector["children"]) == 1

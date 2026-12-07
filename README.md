@@ -49,7 +49,7 @@ Bir ölçümün görünmesi için kartın programı o değeri göndermelidir. Ku
 
 ## Gerçek cihaz ve iki bilgisayar
 
-Sunumda bir arkadaş kartı Agent ile bağlayabilir, diğerleri aynı kartı tarayıcıdan izleyebilir. Windows’ta `scripts/start-panel.ps1` ile paneli açın. İlk kullanımda **Şirket oluştur** ile yönetici hesabınızı açın. Yönetici **Bilgisayarlar → Ekip üyeleri** bölümünden davet bağlantısı oluşturabilir. İki ayrı ağdan kısa süreli demo için **Bilgisayarlar → Bağlantı ayarları** ekranında **Web panelini de paylaş** seçeneğiyle tüneli başlatın. Yeni kurulumda tünel için `cloudflared` ayrıca kurulur. [Sunum tüneli ve ekip hesapları](docs/DEPLOYMENT.md#bağlantı-ayarları-ve-sunum-tüneli).
+Sunumda bir arkadaş kartı Agent ile bağlayabilir, diğerleri kartı tarayıcıdan izleyebilir. Windows’ta `scripts/start-panel.ps1` ile yerel paneli açın. Farklı ağlardaki bilgisayarlar için aynı HTTPS çalışma alanını kullanın. Şirket davetleri, ekip rolleri ve Agent eşleştirmesi için [dağıtım kılavuzuna](docs/DEPLOYMENT.md) bakın.
 
 **Kartlar → Kart bağlantı sihirbazı** ile kartın takılı olduğu bilgisayarı ve kartı seçin. Sihirbaz Agent’ın sunucuya bağlı olup olmadığını ve bildirdiği seri portu gösterir. Karttaki program `ping` komutuna `pong` yanıtı veriyorsa operatör **Kontrolü al → Ping gönder** ile seri iletişimi deneyebilir. Yanıt gelmezse kartın kullandığı komutu, seri hızı ve portu kontrol edin. Simülasyonda test, seçtiğiniz sanal kartla yapılır.
 
@@ -59,7 +59,7 @@ Bilgisayar listede görünmüyorsa **Bilgisayarım listede yok** seçeneğini ku
 .\.venv\Scripts\python.exe -m virtualdevice.agent.diagnose
 ```
 
-Araç yerel seri portları listeler. Tanıdığı kartlarda Agent’a eklenecek profil seçeneğini gösterir. Aynı bilgisayardan sunucu erişimini de denemek için komuta `--server` ile çalışma alanınızın adresini verin. Yeni şirketler Agent’ı panelde üretilen bağlantı koduyla eşleştirir. Aşağıdaki elle anahtar tanımlama örneği **Mevcut çalışma alanı** içindir.
+Araç yerel seri portları listeler. Tanıdığı kartlarda Agent’a eklenecek profil seçeneğini gösterir. Aynı bilgisayardan sunucu erişimini de denemek için komuta `--server` ile çalışma alanınızın adresini verin. Yeni şirketlerde Windows Agent’ı **Bilgisayarlar → Bilgisayar bağla** ekranından eşleştirebilirsiniz. Aşağıdaki elle anahtar tanımlama örneği **Mevcut çalışma alanı** içindir.
 
 1. [Dağıtım kılavuzuyla](docs/DEPLOYMENT.md) HTTPS sunucusunu başlatın; demo kapalı kalsın.
 2. Her Agent için farklı ID ve anahtar belirleyin.

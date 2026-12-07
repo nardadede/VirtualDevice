@@ -8,10 +8,6 @@ const member = {
   invitation_pending: true, disabled: false,
 };
 
-function open() {
-  fireEvent.click(screen.getByRole('button', { name: 'Ekip üyeleri' }));
-}
-
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -22,9 +18,9 @@ it('creates a member with the selected role and lets the administrator copy the 
   const request = vi.fn().mockResolvedValueOnce({ members: [] })
     .mockResolvedValueOnce({ member: { ...member, role: 'operator' }, invitation_url: invitation });
   const writeText = vi.fn().mockResolvedValue(undefined);
+  const onAccountsChanged = vi.fn();
   vi.stubGlobal('navigator', { clipboard: { writeText } });
-  render(<MemberManagement request={request}/>);
-  open();
+  render(<MemberManagement request={request} onAccountsChanged={onAccountsChanged}/>);
 
   await screen.findByText('Henüz ekip üyesi yok.');
   fireEvent.change(screen.getByLabelText('Ad soyad'), { target: { value: ' Ekip Üyesi ' } });
@@ -36,6 +32,7 @@ it('creates a member with the selected role and lets the administrator copy the 
     method: 'POST', body: JSON.stringify({ name: member.name, email: member.email, role: 'operator' }),
   });
   expect(await screen.findByText(invitation)).toBeDefined();
+  expect(onAccountsChanged).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: 'Davet bağlantısını kopyala' }));
   expect(writeText).toHaveBeenCalledWith(invitation);
   expect(await screen.findByText('Davet bağlantısı kopyalandı.')).toBeDefined();
@@ -48,7 +45,6 @@ it('changes a selected role and reissues a pending invitation', async () => {
     .mockResolvedValueOnce({ member: { ...member, role: 'operator' } })
     .mockResolvedValueOnce({ invitation_url: invitation });
   render(<MemberManagement request={request}/>);
-  open();
   const row = within(await screen.findByRole('listitem'));
   const role = row.getByRole<HTMLSelectElement>('combobox', { name: `${member.email} rolü` });
   const save = row.getByRole<HTMLButtonElement>('button', { name: 'Rolü kaydet' });
@@ -74,7 +70,6 @@ it('shows statuses without offering an invitation for active or disabled members
     { ...member, id: 'disabled', email: 'kapali@example.test', disabled: true },
   ] });
   render(<MemberManagement request={request}/>);
-  open();
 
   expect(await screen.findByText('Aktif')).toBeDefined();
   expect(screen.getByText('Devre dışı')).toBeDefined();

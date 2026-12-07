@@ -53,6 +53,8 @@ class Store:
         pairing_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(paired_agents)")}
         if "revoked" not in pairing_columns:
             self.db.execute("ALTER TABLE paired_agents ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0")
+        if "viewer_id" not in pairing_columns:
+            self.db.execute("ALTER TABLE paired_agents ADD COLUMN viewer_id TEXT")
         self.db.commit()
 
     def close(self):
@@ -181,13 +183,15 @@ class Store:
             consumed = self.db.execute(
                 """DELETE FROM agent_pairings WHERE code_hash=? AND expires>?
                    AND EXISTS (SELECT 1 FROM users WHERE users.id=agent_pairings.user_id
-                               AND role='operator' AND disabled=0)""",
+                               AND role IN ('operator','viewer') AND disabled=0)
+                   RETURNING user_id""",
                 (digest, time.time()),
-            )
-            if consumed.rowcount != 1:
+            ).fetchone()
+            if consumed is None:
                 return None
-            self.db.execute("INSERT INTO paired_agents(id,name,token_hash) VALUES(?,?,?)",
-                            (agent_id, name, hashlib.sha256(token.encode()).hexdigest()))
+            viewer = self.db.execute("SELECT id FROM users WHERE id=? AND role='viewer'", (consumed["user_id"],)).fetchone()
+            self.db.execute("INSERT INTO paired_agents(id,name,token_hash,viewer_id) VALUES(?,?,?,?)",
+                            (agent_id, name, hashlib.sha256(token.encode()).hexdigest(), viewer["id"] if viewer else None))
         return {"agent_id": agent_id, "token": token}
 
     def paired_agent(self, agent_id):
@@ -199,6 +203,19 @@ class Store:
     def revoke_paired_agent(self, agent_id):
         with self.db:
             self.db.execute("UPDATE paired_agents SET revoked=1,token_hash='' WHERE id=?", (agent_id,))
+
+    def delete_paired_agent(self, agent_id, device_ids):
+        with self.db:
+            self.db.execute("DELETE FROM paired_agents WHERE id=?", (agent_id,))
+            self.db.executemany("DELETE FROM devices WHERE id=?", ((device_id,) for device_id in device_ids))
+            if device_ids:
+                for row in self.db.execute("SELECT user_id, grants FROM card_access").fetchall():
+                    grants = json.loads(row["grants"])
+                    if device_ids.intersection(grants):
+                        self.db.execute("UPDATE card_access SET grants=? WHERE user_id=?", (
+                            json.dumps({device_id: role for device_id, role in grants.items() if device_id not in device_ids}),
+                            row["user_id"],
+                        ))
 
     def epoch(self, device_id):
         row = self.db.execute("SELECT epoch FROM epochs WHERE device_id=?", (device_id,)).fetchone()
@@ -219,12 +236,14 @@ class Store:
                 (job["id"], job["device_id"], json.dumps(job)),
             )
 
-    def save_device(self, device, *, connection_events=()):
+    def save_device(self, device, *, connection_events=(), first_seen=False):
         with self.db:
             self.db.execute(
                 "INSERT INTO devices VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
                 (device["id"], json.dumps(device)),
             )
+            if first_seen:
+                self._grant_pairing_viewer_access(device["agent_id"], device["id"])
             events = [
                 self._insert_activity(kind, device["id"], device["_agent_name"], device["port"])
                 for kind in connection_events
@@ -232,6 +251,18 @@ class Store:
             if events:
                 self._trim_activity()
         return events
+
+    def _grant_pairing_viewer_access(self, agent_id, device_id):
+        account = self.db.execute("""
+            SELECT u.id, c.grants FROM paired_agents a
+            JOIN users u ON u.id=a.viewer_id JOIN card_access c ON c.user_id=u.id
+            WHERE a.id=? AND a.revoked=0 AND u.disabled=0 AND u.role='viewer'
+        """, (agent_id,)).fetchone()
+        if account:
+            grants = json.loads(account["grants"])
+            grants.setdefault(device_id, "viewer")
+            self.db.execute("UPDATE card_access SET grants=? WHERE user_id=?",
+                            (json.dumps(grants), account["id"]))
 
     def devices(self):
         return [json.loads(row["body"]) for row in self.db.execute("SELECT body FROM devices ORDER BY id")]

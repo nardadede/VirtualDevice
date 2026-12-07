@@ -161,7 +161,7 @@ it('does not present stale serial failures as current when the Agent is offline'
 it('shows how to pair again after the computer registration was revoked', () => {
   render(wizard(laboratory({ agents: [{ ...pc, online: false, revoked: true }], devices: [held], epochs: { [board.id]: 4 } })));
   expect(screen.getByText('Eşleştirme kaldırıldı')).toBeDefined();
-  expect(screen.getByText(/yeni bir bağlantı kodu/)).toBeDefined();
+  expect(screen.getByText(/yeni bir eşleştirme başlat/)).toBeDefined();
   expect(screen.queryByText('Agent çevrimdışı')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Ping gönder' })).toBeNull();
 });

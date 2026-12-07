@@ -27,7 +27,7 @@ MAX_RETAINED_CARDS_PER_AGENT = 128
 MAX_RETAINED_CARDS_TOTAL = 1024
 DEVICE_FRAMES = {"device": ("device", "id"), "firmware": ("job", "device_id"), "serial": ("record", "device_id")}
 ACCESS_AUDIT_EVENTS = {
-    "card_access_updated", "agent_pairing_revoked", "agent_pairing_emergency_revoked", "member_invited",
+    "card_access_updated", "agent_pairing_revoked", "agent_pairing_emergency_revoked", "agent_deleted", "member_invited",
     "member_invitation_renewed", "member_role_changed", "member_activated",
 }
 CARD_SERIAL_EVENTS = {
@@ -383,6 +383,27 @@ class Coordinator:
                 agent["device_count"] += 1
         return [agent for agent in agents.values() if scope is None or agent["registered_device_count"]]
 
+    def delete_offline_agent(self, agent_id, user):
+        pairing = self.store.paired_agent(agent_id)
+        if pairing is None or agent_id in self.settings.agent_keys:
+            raise HTTPException(404, "Silinebilir bilgisayar bulunamadı.")
+        if agent_id in self.agents:
+            raise HTTPException(409, "Silmek için bilgisayarın çevrimdışı olması gerekir.")
+        device_ids = {device["id"] for device in self.devices.values() if device["agent_id"] == agent_id}
+        if device_ids.intersection(self.flash_locks):
+            raise HTTPException(409, "Bu bilgisayarda tamamlanmamış bir yazılım işlemi var.")
+        self.store.delete_paired_agent(agent_id, device_ids)
+        self.agent_info.pop(agent_id, None)
+        self.last_welcomed_connection_ids.pop(agent_id, None)
+        for device_id in device_ids:
+            self.invalidate(device_id)
+            for state in (self.devices, self.locks, self.logs, self.gaps, self.announced_sequences, self.card_connections):
+                state.pop(device_id, None)
+        for browser in self.browsers:
+            browser.subscriptions.difference_update(device_ids)
+        self.broadcast(dict(type="snapshot", access_changed=True))
+        self.audit("agent_deleted", None, user["name"], pairing["name"])
+
     def changed(self, device_id):
         self.broadcast(dict(type="device", device=self.get(device_id)))
 
@@ -438,10 +459,10 @@ class Coordinator:
             }
             if not descriptor["online"]:
                 self.invalidate(device_id)
-            self.save_card(self.devices[device_id], agent, observe_connection=observe_connection)
+            self.save_card(self.devices[device_id], agent, observe_connection=observe_connection, first_seen=old is None)
             self.changed(device_id)
 
-    def save_card(self, device, agent, *, observe_connection=False):
+    def save_card(self, device, agent, *, observe_connection=False, first_seen=False):
         connection = self.card_connections.get(device["id"])
         kinds = ()
         if observe_connection:
@@ -449,6 +470,7 @@ class Coordinator:
         events = self.store.save_device(
             {**device, "_agent_name": agent.name, "_connection_observation": connection},
             connection_events=kinds,
+            first_seen=first_seen,
         )
         if connection is not None:
             self.card_connections[device["id"]] = connection

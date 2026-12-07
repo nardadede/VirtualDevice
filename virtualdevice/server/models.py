@@ -41,7 +41,18 @@ class AccountIdentity(Model):
 
 class Registration(AccountIdentity):
     workspace_name: str = Field(min_length=1, max_length=128)
+    workspace_code: str | None = None
     password: str = Field(min_length=8, max_length=1024)
+
+    @field_validator("workspace_code")
+    @classmethod
+    def company_code(cls, value):
+        if value is None:
+            return None
+        code = value.strip().lower()
+        if len(code) > 63 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", code):
+            raise ValueError("Şirket kodunda yalnızca a-z, 0-9 ve tek kısa çizgi kullanın.")
+        return code
 
     @field_validator("workspace_name")
     @classmethod
@@ -70,10 +81,11 @@ class AgentPairing(Model):
 
 
 class TunnelRequest(Model):
-    duration_minutes: int = Field(ge=5, le=120)
+    duration_minutes: int = Field(ge=5)
 
 
-class TunnelStart(TunnelRequest):
+class TunnelStart(Model):
+    duration_minutes: int | None = Field(ge=5)
     share_panel: bool = False
 
 

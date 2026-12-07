@@ -10,7 +10,7 @@ type Role = User['role'];
 type MemberDraft = { name: string; email: string; role: Role };
 type Member = MemberDraft & { id: string; invitation_pending: boolean; disabled: boolean };
 type Invitation = { memberId: string; url: string };
-type Props = { request: Lab['request'] };
+type Props = { request: Lab['request']; onAccountsChanged?: () => void };
 
 const emptyDraft: MemberDraft = { name: '', email: '', role: 'viewer' };
 const roleLabels = { viewer: 'İzleyici', operator: 'Operatör' };
@@ -68,7 +68,7 @@ function MemberRow({ member, invitation, busy, onRole, onReissue }: {
   </li>;
 }
 
-function Members({ request }: Props) {
+function Members({ request, onAccountsChanged }: Props) {
   const roleHelpId = useId();
   const [members, setMembers] = useState<Member[]>([]);
   const [draft, setDraft] = useState(emptyDraft);
@@ -126,6 +126,7 @@ function Members({ request }: Props) {
         method: 'POST', body: JSON.stringify({ name, email: draft.email.trim(), role: draft.role }),
       });
       setMembers(current => [result.member, ...current]);
+      onAccountsChanged?.();
       setInvitation({ memberId: result.member.id, url: result.invitation_url });
       setDraft(emptyDraft);
       setNotice('Üye eklendi. Davet bağlantısı hazır.');
@@ -138,6 +139,7 @@ function Members({ request }: Props) {
         method: 'PATCH', body: JSON.stringify({ role }),
       });
       setMembers(current => current.map(row => row.id === member.id ? result.member : row));
+      onAccountsChanged?.();
       setNotice('Üyenin rolü güncellendi.');
     }, 'Üyenin rolü güncellenemedi.');
   }
@@ -185,13 +187,10 @@ function Members({ request }: Props) {
   </div>;
 }
 
-export default function MemberManagement({ request }: Props) {
-  const [open, setOpen] = useState(false);
-  const contentId = useId();
-  return <section className="member-management guide-panel" aria-label="Üye yönetimi">
-    <button type="button" className="button secondary" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(value => !value)}>
-      <Icon name="user" size={16}/>Ekip üyeleri
-    </button>
-    <div id={contentId} hidden={!open}>{open && <Members request={request}/>}</div>
+export default function MemberManagement(props: Props) {
+  const titleId = useId();
+  return <section className="admin-panel" aria-labelledby={titleId}>
+    <h2 id={titleId}><Icon name="user" size={18}/>Ekip üyeleri</h2>
+    <Members {...props}/>
   </section>;
 }
