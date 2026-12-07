@@ -1,0 +1,122 @@
+{
+  "captured_at": "2026-10-10T23:20:53.888664+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python": "3.13.0",
+  "simulated": true,
+  "transport": "loopback WebSocket, compression disabled",
+  "source": "Synthetic protocol source; excludes serial driver and physical UART",
+  "payload_bytes_per_record": 128,
+  "viewers": 2,
+  "profiles": [
+    {
+      "target_records_per_second": 50,
+      "duration_requested_seconds": 5.0,
+      "sent_records": 250,
+      "sent_payload_bytes": 32000,
+      "send_seconds": 5.0,
+      "delivery_seconds": 5.001,
+      "achieved_send_rate": 49.997,
+      "all_records_delivered": true,
+      "observers": [
+        {
+          "unique_records": 250,
+          "missing_records": 0,
+          "duplicate_records": 0,
+          "observed_records_per_second": 49.991,
+          "arrival_age_ms": {
+            "p50": 0.774,
+            "p95": 1.169,
+            "samples": 250
+          },
+          "connection_error": null
+        },
+        {
+          "unique_records": 250,
+          "missing_records": 0,
+          "duplicate_records": 0,
+          "observed_records_per_second": 49.991,
+          "arrival_age_ms": {
+            "p50": 0.725,
+            "p95": 1.112,
+            "samples": 250
+          },
+          "connection_error": null
+        }
+      ]
+    },
+    {
+      "target_records_per_second": 250,
+      "duration_requested_seconds": 5.0,
+      "sent_records": 1250,
+      "sent_payload_bytes": 160000,
+      "send_seconds": 5.0,
+      "delivery_seconds": 5.001,
+      "achieved_send_rate": 249.983,
+      "all_records_delivered": true,
+      "observers": [
+        {
+          "unique_records": 1250,
+          "missing_records": 0,
+          "duplicate_records": 0,
+          "observed_records_per_second": 249.928,
+          "arrival_age_ms": {
+            "p50": 0.945,
+            "p95": 1.734,
+            "samples": 1250
+          },
+          "connection_error": null
+        },
+        {
+          "unique_records": 1250,
+          "missing_records": 0,
+          "duplicate_records": 0,
+          "observed_records_per_second": 249.928,
+          "arrival_age_ms": {
+            "p50": 0.875,
+            "p95": 1.592,
+            "samples": 1250
+          },
+          "connection_error": null
+        }
+      ]
+    },
+    {
+      "target_records_per_second": 1000,
+      "duration_requested_seconds": 5.0,
+      "sent_records": 5000,
+      "sent_payload_bytes": 640000,
+      "send_seconds": 5.01,
+      "delivery_seconds": 5.01,
+      "achieved_send_rate": 998.092,
+      "all_records_delivered": true,
+      "observers": [
+        {
+          "unique_records": 5000,
+          "missing_records": 0,
+          "duplicate_records": 0,
+          "observed_records_per_second": 997.936,
+          "arrival_age_ms": {
+            "p50": 1.296,
+            "p95": 2.637,
+            "samples": 5000
+          },
+          "connection_error": null
+        },
+        {
+          "unique_records": 5000,
+          "missing_records": 0,
+          "duplicate_records": 0,
+          "observed_records_per_second": 997.936,
+          "arrival_age_ms": {
+            "p50": 1.212,
+            "p95": 2.456,
+            "samples": 5000
+          },
+          "connection_error": null
+        }
+      ]
+    }
+  ],
+  "maximum_capacity_established": false,
+  "interpretation": "Finite tested rates only, not maximum capacity or a physical serial benchmark. Arrival age includes coordinator/browser queues."
+}
