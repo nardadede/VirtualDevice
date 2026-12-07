@@ -1,0 +1,43 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    environment:
+      VD_DEMO: "false"
+      VD_SECURE_COOKIES: "true"
+      VD_ALLOWED_ORIGINS: https://${VD_DOMAIN:?Set VD_DOMAIN in .env}
+      VD_ADMIN_EMAIL: ${VD_ADMIN_EMAIL:-}
+      VD_ADMIN_PASSWORD: ${VD_ADMIN_PASSWORD:-}
+      VD_AGENT_KEYS: ${VD_AGENT_KEYS:-}
+    volumes:
+      - database:/data
+      - ./dist/windows:/app/dist/windows:ro
+    expose:
+      - "8000"
+    networks: [lab]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      VD_DOMAIN: ${VD_DOMAIN:?Set VD_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [lab]
+    depends_on:
+      server:
+        condition: service_healthy
+networks:
+  lab:
+volumes:
+  database:
+  caddy_data:
+  caddy_config:
